@@ -107,7 +107,17 @@ export default function NewProductPage() {
     })
 
     if (purchaseError) {
-      setErrorMessage(`구매 기록을 저장하지 못했어요: ${purchaseError.message}`)
+      // 구매 기록 없이 물건만 남으면 대시보드에 보이지 않으므로, 방금 만든 물건을 지워 되돌림
+      const { error: rollbackError } = await supabase
+        .from('products')
+        .delete()
+        .eq('id', product.id)
+
+      setErrorMessage(
+        rollbackError
+          ? `등록하지 못했어요. 먼저 저장된 물건도 지우지 못했어요. 새로고침한 뒤 다시 시도해 주세요. (${purchaseError.message})`
+          : `등록하지 못했어요. 저장하던 내용은 되돌렸으니 다시 시도해 주세요. (${purchaseError.message})`
+      )
       setSaving(false)
       return
     }
