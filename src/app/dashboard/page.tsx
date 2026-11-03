@@ -76,7 +76,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
+        'id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
       )
 
     if (error) {
@@ -321,7 +321,7 @@ function ProductCard({
           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-mist text-2xl"
           aria-hidden="true"
         >
-          {getProductEmoji(product.name, product.category)}
+          {product.icon ?? getProductEmoji(product.name, product.category)}
         </span>
         <div className="min-w-0 flex-1">
           <Link

@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
 import { getSchedule } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
+import IconPicker from '@/components/IconPicker'
 
 const CATEGORIES = [
   { name: '생활용품', emoji: '🏠' },
@@ -46,6 +47,7 @@ export default function ProductDetailPage() {
 
   const [name, setName] = useState('')
   const [category, setCategory] = useState(CATEGORIES[0].name)
+  const [icon, setIcon] = useState<string | null>(null)
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [expectedDays, setExpectedDays] = useState(30)
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
@@ -68,7 +70,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity)'
+        'id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -86,6 +88,7 @@ export default function ProductDetailPage() {
 
     setName(data.name)
     setCategory(data.category)
+    setIcon(data.icon)
     setPurchaseUrl(data.purchase_url ?? '')
     setExpectedDays(data.expected_days)
     setRemindBeforeDays(data.remind_before_days)
@@ -126,6 +129,7 @@ export default function ProductDetailPage() {
       .update({
         name: name.trim(),
         category,
+        icon,
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
@@ -192,6 +196,7 @@ export default function ProductDetailPage() {
     id: productId,
     name,
     category,
+    icon,
     purchase_url: purchaseUrl || null,
     expected_days: expectedDays,
     remind_before_days: remindBeforeDays,
@@ -219,7 +224,7 @@ export default function ProductDetailPage() {
             className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl"
             aria-hidden="true"
           >
-            {getProductEmoji(name, category)}
+            {icon ?? getProductEmoji(name, category)}
           </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{name.trim() || '이름 없음'}</p>
@@ -265,6 +270,12 @@ export default function ProductDetailPage() {
               ))}
             </div>
           </div>
+
+          <IconPicker
+            value={icon}
+            autoIcon={getProductEmoji(name, category)}
+            onChange={setIcon}
+          />
 
           <label className="flex flex-col gap-2">
             <span className="font-semibold">구매처 링크 (선택)</span>

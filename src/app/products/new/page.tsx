@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
 import { getProductEmoji } from '@/utils/productEmoji'
+import IconPicker from '@/components/IconPicker'
 import { addDays, getTodayString } from '@/utils/restock'
 
 const CATEGORIES = [
@@ -30,6 +31,7 @@ export default function NewProductPage() {
   const router = useRouter()
 
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<string | null>(null)
   const [category, setCategory] = useState(CATEGORIES[0].name)
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [purchasedAt, setPurchasedAt] = useState(getTodayString())
@@ -83,6 +85,7 @@ export default function NewProductPage() {
         user_id: userId,
         name: name.trim(),
         category,
+        icon,
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
@@ -132,7 +135,7 @@ export default function NewProductPage() {
             className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl"
             aria-hidden="true"
           >
-            {getProductEmoji(name, category)}
+            {icon ?? getProductEmoji(name, category)}
           </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{name.trim() || '어떤 물건인가요?'}</p>
@@ -173,6 +176,12 @@ export default function NewProductPage() {
               ))}
             </div>
           </div>
+
+          <IconPicker
+            value={icon}
+            autoIcon={getProductEmoji(name, category)}
+            onChange={setIcon}
+          />
 
           <label className="flex flex-col gap-2">
             <span className="font-semibold">구매처 링크 (선택)</span>
