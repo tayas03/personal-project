@@ -1,0 +1,140 @@
+# RefillMe
+
+이 파일은 이 프로젝트에서 일하는 Claude가 처음에 읽고 따라야 할 내용이다. 지금까지 claude.ai 대화에서 진행한 작업을 이어받는 용도로 정리했다.
+
+## 서비스 한 줄 소개
+
+반복해서 사는 생필품(휴지, 샴푸, 렌즈, 영양제 등)의 구매 기록을 바탕으로 다음 구매 시점을 예측해 알려주고, 저장한 구매처로 바로 연결해 주는 웹 서비스. 자취 대학생·청년이 대상이다.
+
+- 배포 주소: https://refillme.vercel.app
+- 저장소: GitHub tayas03/personal-project (비공개), 브랜치 `master`
+
+## 사용자와 소통하는 방식
+
+- 사용자는 개발을 배우는 중이다. 한국어로, 쉬운 말로, 한 번에 한 단계씩 설명한다.
+- 명령어를 안내할 때는 어느 터미널에서 실행하는지 꼭 말한다. 개발 서버가 도는 **npm 터미널**과 명령 입력용 **bash 터미널**을 구분한다.
+- 문서를 쓸 때는 사람이 직접 쓴 것처럼 자연스럽게, 확인된 사실만 쓴다.
+- 비밀 값(API 키, `.env.local` 내용, SSH 키 등)을 출력하거나 커밋하지 않는다. 사용자에게도 비밀 값을 캡처해 보내지 않도록 안내한다.
+- Supabase 대시보드처럼 Claude가 직접 접근할 수 없는 곳의 작업은, 사용자가 할 일을 순서대로 안내한다.
+
+## 개발 환경
+
+- 원격 Ubuntu 서버(dev-server-02, 계정 user43)에 VS Code Remote-SSH로 접속해 작업한다. 프로젝트 경로는 `~/personal-project`.
+- 개발 서버: `npm run dev` → http://localhost:3043 (VS Code 포트 포워딩으로 맥북 브라우저에서 접속). 포트는 `package.json`이 아니라 셸 환경변수 `PORT=3043`으로 정해진다.
+- 개발 서버는 npm 터미널에서 계속 켜둔다. 이미 켜져 있는데 또 실행하면 `EADDRINUSE: address already in use :::3043`이 난다.
+- `npm run build` 전에는 개발 서버를 끈다(같은 `.next` 폴더를 써서 꼬일 수 있음). 빌드 후 다시 켠다.
+- `.env.local`을 바꾸면 개발 서버를 재시작해야 반영된다.
+- 작업을 마칠 때 VS Code 원격 연결을 닫도록 안내한다. 예전에 서버에 오래된 VS Code 프로세스가 쌓여 접속이 멈춘 적이 있다.
+
+## 기술 스택
+
+| 구분 | 사용 기술 |
+| --- | --- |
+| 화면 | Next.js 15 (App Router, Turbopack), React, TypeScript |
+| 디자인 | Tailwind CSS 4, Pretendard 글꼴 |
+| 로그인·데이터 | Supabase Auth(Google), Postgres, RLS, @supabase/ssr |
+| 알림 | Supabase Edge Functions, Supabase Cron, Resend |
+| 배포 | GitHub → Vercel 자동 배포 |
+
+## 주요 파일
+
+| 경로 | 역할 |
+| --- | --- |
+| `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`) |
+| `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
+| `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
+| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
+| `src/app/products/new/page.tsx` | 물건 등록 |
+| `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제 |
+| `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
+| `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
+| `src/app/globals.css` | Tailwind 4 불러오기와 색상 토큰 |
+| `src/utils/supabase.ts` | 브라우저용 Supabase 클라이언트 (`createBrowserClient`) |
+| `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, `ProductWithPurchases` 타입 |
+| `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
+| `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+
+`docs/` 폴더의 `architecture.md`, `prd.md` 등은 첫 초안 기준이라 현재 구현과 다르다(예: `tracking_type`, `product_events`, API 라우트 목록). 구조를 판단할 때 따르지 말고, 이 파일과 실제 코드를 기준으로 한다.
+
+## 데이터베이스 (Supabase)
+
+마이그레이션 파일은 저장소에 없다. 테이블은 Supabase SQL Editor에서 직접 만들었다. 구조를 바꿀 때는 사용자에게 실행할 SQL을 안내하고, 아래 코드도 함께 고친다.
+
+- `restock.ts`의 `ProductWithPurchases` 타입
+- `dashboard/page.tsx`와 `products/[id]/page.tsx`의 `.select(...)` 문자열
+- 등록·수정 화면의 insert/update 객체
+
+테이블:
+
+- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
+- **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `created_at`
+
+규칙:
+
+- 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
+- 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
+- `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+- 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
+
+## 다음 구매일 계산 규칙
+
+- 다음 구매일 = 마지막 구매일 + 1개 사용 기간 × 마지막 구매 개수
+- 1개 사용 기간: 구매 기록이 1개면 `expected_days`, 2개 이상이면 (구매 간격 ÷ 앞 구매 개수)의 최근 3개 평균. 간격 0일은 제외.
+- 알림 날짜 = 다음 구매일 − `remind_before_days`. `snoozed_until`이 더 늦으면 그 날짜.
+- [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 오늘 날짜로 구매 기록 추가, `snoozed_until`을 null로.
+- 이 규칙은 `restock.ts`와 알림 함수에 똑같이 들어 있다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
+
+## 로그인 설정
+
+- Google OAuth, PKCE 방식. 콜백에서 `exchangeCodeForSession` 사용.
+- 환경변수: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`(값은 Supabase의 Publishable key). `.env.local`과 Vercel 환경변수에 들어 있다.
+- Supabase URL Configuration: Site URL은 `https://refillme.vercel.app`, Redirect URLs에 `http://localhost:3043/**`와 `https://refillme.vercel.app/**`.
+
+## 이메일 알림
+
+- Edge Function: 화면 표시 이름은 `send-reminders`, 실제 주소(slug)는 `rapid-service`. 코드가 저장소에 없고 Supabase 대시보드에만 있다.
+- Cron `daily-reminders`: `0 0 * * *`(UTC, 한국 시간 오전 9시)에 POST, 헤더 `x-cron-secret`.
+- 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
+- Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
+- 알림 대상: 알림 날짜가 지났고 `last_notified_at`이 알림 날짜보다 이전이거나 없는 물건. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
+- Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
+- 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.
+
+## 디자인 규칙
+
+- 색상 토큰(`globals.css`의 `@theme`): `ink`(글자, 주요 버튼), `mist`(배경), `tide`(헤더 청록), `plenty`(넉넉함 초록), `soon`(곧 떨어짐 주황), `out`(다 씀 빨강). `bg-tide`, `text-ink`처럼 쓴다.
+- 휴대폰 우선. 본문은 `max-w-xl`, 배경 mist 위에 흰색 `rounded-2xl` 카드, 버튼은 `rounded-full`.
+- 대시보드와 로그인 화면 위쪽은 청록 헤더 + 물결 SVG. 등록·수정 화면은 청록 미리보기 카드 + 아래 고정 버튼(`env(safe-area-inset-bottom)` 반영).
+- 숫자 입력칸은 `value={String(값)}`으로 넘긴다(앞에 0이 붙는 문제 방지).
+- 한글 줄바꿈은 `word-break: keep-all`.
+
+## 배포 순서
+
+1. 개발 서버를 끄고 `npm run build`가 통과하는지 확인
+2. 개발 서버 다시 켜기
+3. `git add .` → `git commit -m "..."` → `git push`
+4. Vercel이 자동 배포. Deployments에서 Ready 확인
+
+`.env.local`은 `.gitignore`의 `.env*`로 제외되어 있다.
+
+## 과거에 겪은 문제 (같은 증상이면 먼저 확인)
+
+| 증상 | 원인 |
+| --- | --- |
+| 스타일이 안 먹음 | Tailwind 4에서 `@tailwind` 문법을 씀 → `@import "tailwindcss"` |
+| `new row violates row-level security policy` | 오래 열어둔 탭에서 세션이 사라짐 → 새로고침 후 재로그인 |
+| 로그인 후 `localhost:3000`으로 이동 | Supabase Site URL·Redirect URLs 설정 문제 |
+| 사이트가 안 열림 (`ERR_CONNECTION_REFUSED`) | 개발 서버가 꺼졌거나 VS Code 연결이 끊김 |
+| 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 안 함 (`git status -sb`에 `[ahead N]`) |
+
+## 앞으로 할 일
+
+- [ ] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`). 사용자가 Supabase 대시보드 Code 탭에서 복사해 오면 저장
+- [ ] `docs/` 문서를 현재 구현에 맞게 갱신 (claude.ai에서 만든 "RefillMe 프로젝트 문서"를 Markdown으로 내보내 사용)
+- [ ] AI 주문 내역 정리: 주문 내용 텍스트를 붙여넣으면 이름·개수·날짜를 뽑아 등록 폼 채우기. Claude API 키가 준비되면 진행, 키는 서버 쪽에서만 사용
+- [ ] 물건 사진 직접 올리기(Supabase Storage) 검토
+- [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송)
+- [ ] 아이폰 홈 화면 앱에서 로그인 흐름 점검
+- [ ] `refill-me` 폴더 삭제. 안에 빈 `.env.local` 파일이 하나 있어서 `rmdir`만으로는 지워지지 않는다. 빈 파일인지 확인한 뒤 `rm refill-me/.env.local && rmdir refill-me`
+
+쿠팡·네이버쇼핑 주문 내역 자동 가져오기는 공개 API가 없고 페이지를 긁어오는 방식은 약관 문제가 있어 하지 않기로 했다. 쇼핑몰은 사용자가 저장한 상품 링크로만 연결한다.
