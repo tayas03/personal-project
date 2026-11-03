@@ -1,385 +1,203 @@
-# 아키텍처 설계 (Architecture)
+# RefillMe 구조 설명 (Architecture)
 
-> 문서 버전: v0.2 · 작성일: 2026-10-24 · 작성자:
-> 관련 문서: [prd.md](./prd.md) · [wireframe.md](./wireframe.md)
+2026년 11월 현재 구현 기준. 첫 초안은 [archive/architecture.md](./archive/architecture.md)에 남겨 두었다.
 
-## 1. 개요
+관련 문서: [prd.md](./prd.md) · [wireframe.md](./wireframe.md)
 
-리필미는 **모바일 우선 PWA** 형태의 웹 서비스다. 사용자는 제품을 등록하고, 서버는 매일 정해진 시각에 각 제품의 소진 예정일을 확인해 재구매 알림(웹 푸시)을 발송한다. AI는 자연어 문장을 등록 폼 데이터로 변환하는 **입력 보조** 역할만 하며, 최종 저장은 항상 사용자가 확인한 뒤에 이뤄진다.
+## 시스템 구성
 
-설계 원칙:
-1. **예측 값은 저장하지 않고 계산한다.** 잔여량·소진 예정일은 "마지막 확인 시점의 상태 + 사용 속도"로부터 언제든 다시 계산한다. 저장하는 것은 사실(이벤트)뿐이다.
-2. **모든 변경은 이벤트로 남긴다.** 확인·보정·구매 이력이 쌓여야 기간형 예측을 학습할 수 있다.
-3. **1인 개발/소규모 팀이 운영 가능한 구성.** 관리형 서비스(BaaS, 서버리스)를 적극 활용한다.
+화면은 Vercel에 배포한 Next.js 웹사이트가 맡고, 로그인과 데이터 저장과 알림은 Supabase가 맡는다. 서버를 따로 운영하지 않고 두 서비스를 조합했다.
 
-## 2. 시스템 구성도
+```mermaid
+flowchart LR
+    user["사용자<br>휴대폰·PC 브라우저"]
+    github["GitHub<br>tayas03/personal-project"]
+    vercel["Vercel<br>Next.js 웹사이트"]
+    google["Google 로그인"]
+    resend["Resend<br>메일 발송"]
 
-```
-┌──────────────────────────── 사용자 기기 ────────────────────────────┐
-│  브라우저 / 홈 화면 PWA                                              │
-│  ┌──────────────────────┐     ┌──────────────────────────────────┐  │
-│  │  Next.js 클라이언트   │     │  Service Worker                  │  │
-│  │  (React, TanStack Q) │     │  - push 이벤트 수신 → 알림 표시   │  │
-│  └──────────┬───────────┘     │  - notificationclick → /go/:id   │  │
-│             │                 │  - 정적 리소스 캐시(오프라인)     │  │
-│             │                 └───────────────▲──────────────────┘  │
-└─────────────┼─────────────────────────────────┼─────────────────────┘
-              │ HTTPS                           │ Web Push Protocol
-              ▼                                 │ (VAPID 서명)
-┌────────────────────────── Vercel ───────────────┼───────────────────┐
-│  Next.js 서버 (App Router)                      │                   │
-│  ├─ Route Handlers  /api/*                      │                   │
-│  │   ├─ products, events, purchases             │                   │
-│  │   ├─ ai/parse ──────────────┐                │                   │
-│  │   ├─ push/subscribe          │                │                   │
-│  │   └─ cron/notify ◀── Vercel Cron (매시 정각)  │                   │
-│  │         │                    │                │                   │
-│  │         └── 발송 대상 조회 → web-push 라이브러리 ┘                   │
-│  └─ /go/:productId  (클릭 기록 후 구매처로 302)                       │
-└──────────┬──────────────────────┬──────────────────────────────────┘
-           │                      │
-           ▼                      ▼
-┌─────────────────────┐   ┌──────────────────────┐   ┌──────────────────┐
-│ Supabase            │   │ Claude API           │   │ 브라우저 푸시     │
-│ - PostgreSQL        │   │ (claude-haiku-5-5)   │   │ 서비스 (FCM,      │
-│ - Auth (카카오/구글) │   │ 자연어 → JSON 추출    │   │ APNs, Mozilla 등) │
-│ - Row Level Security│   └──────────────────────┘   └──────────────────┘
-└─────────────────────┘
-           ▲
-           │ (대체 알림)
-┌─────────────────────┐
-│ Resend (이메일)      │
-└─────────────────────┘
+    subgraph supabase["Supabase"]
+        auth["Auth<br>로그인 세션"]
+        db[("Postgres<br>products · purchases<br>RLS")]
+        cron["Cron<br>매일 09:00 KST"]
+        fn["Edge Function<br>send-reminders"]
+    end
+
+    github -- "push하면 자동 배포" --> vercel
+    user -- "화면 사용" --> vercel
+    vercel -- "Google 로그인 요청" --> auth
+    auth <--> google
+    vercel -- "본인 데이터만 읽기·쓰기" --> db
+    cron -- "POST + x-cron-secret" --> fn
+    fn -- "전체 물건 읽기<br>보낸 날짜 기록" --> db
+    fn -- "사용자별 메일 한 통" --> resend
+    resend -- "알림 메일" --> user
 ```
 
-## 3. 기술 스택
+사용자는 웹사이트에서 물건을 기록하고, 웹사이트는 브라우저에서 바로 Supabase에 접속해 본인 데이터만 읽고 쓴다. 웹사이트에 따로 만든 API 서버는 없다. 매일 아침에는 Supabase 안의 예약 작업이 알림 함수를 깨우고, 함수가 Resend를 통해 메일을 보낸다.
 
-| 영역 | 기술 | 선정 이유 |
-|------|------|----------|
-| 프론트엔드 | Next.js 15 (App Router) + TypeScript, Tailwind CSS, shadcn/ui | SSR 랜딩 + CSR 앱 화면을 한 프로젝트에서 처리, 빠른 UI 구성 |
-| 서버 상태 | TanStack Query | 대시보드 캐시, 낙관적 업데이트(보정 버튼 즉시 반영) |
-| 폼 / 검증 | React Hook Form + Zod | AI 결과로 폼 프리필, 클라이언트·서버 공용 스키마 |
-| 백엔드 | Next.js Route Handlers (서버리스) | 별도 서버 없이 API 구성, 배포 단일화 |
-| 데이터베이스 | Supabase PostgreSQL | 관계형 데이터 + RLS로 사용자별 데이터 격리 |
-| ORM | Drizzle ORM | 타입 안전 쿼리, 가벼운 마이그레이션 |
-| 인증 | Supabase Auth (카카오, 구글 OAuth) | 타깃 사용자의 카카오 사용률, 구현 비용 최소 |
-| 웹 푸시 | Web Push API + Service Worker + `web-push`(VAPID) | 표준 기반, 별도 푸시 SaaS 불필요 |
-| 스케줄러 | Vercel Cron (매시 정각 `/api/cron/notify`) | 사용자별 알림 시간대를 1시간 단위로 처리 |
-| AI | Claude API (`claude-haiku-5-5`), tool use로 JSON 스키마 강제 | 짧은 추출 작업에 적합한 속도·비용, 구조화 출력 |
-| 이메일 | Resend | 푸시 불가 환경 대체 알림 |
-| 호스팅 / 배포 | Vercel | Next.js 최적화, Preview 배포, Cron 내장 |
-| 기타 | Sentry(에러), PostHog(제품 분석), next-pwa 또는 Serwist(서비스 워커) | KPI 측정, 장애 추적 |
+### 로그인 흐름
 
-## 4. 프론트엔드 구조
+1. 로그인 화면에서 [Google로 계속하기]를 누르면 Supabase를 거쳐 Google 로그인 화면으로 간다. 돌아올 주소는 `/auth/callback`이다.
+2. `/auth/callback`(`src/app/auth/callback/route.ts`)이 받은 code를 `exchangeCodeForSession`으로 세션으로 바꾸고 쿠키에 저장한다(PKCE 방식).
+3. 성공하면 `/dashboard`로, 실패하면 `/login?error=auth`로 보낸다. 로그인 화면은 이 표시를 보고 "로그인하지 못했어요" 안내를 띄운다.
 
-### 4.1 디렉터리 구조
+화면 접근은 각 화면이 `supabase.auth.getUser()`로 로그인 여부를 확인해서 막는다. 대시보드와 물건 정보 화면은 로그인하지 않았으면 `/login`으로 보낸다. 물건 등록 화면은 저장 버튼을 누를 때 확인한다. 데이터 자체는 아래의 RLS가 지킨다.
+
+### 주요 코드 위치
+
+| 경로 | 역할 |
+| --- | --- |
+| `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
+| `src/app/login/page.tsx` | 로그인 화면 |
+| `src/app/auth/callback/route.ts` | Google 로그인 후 세션 저장 |
+| `src/app/dashboard/page.tsx` | 대시보드 |
+| `src/app/products/new/page.tsx` | 물건 등록 |
+| `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록, 삭제) |
+| `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지를 코드로 그려서 만듦 (192, 512, 180px) |
+| `src/app/manifest.ts`, `src/app/layout.tsx` | 홈 화면 앱 정보, 제목, 테마 색 |
+| `src/app/globals.css` | Tailwind 불러오기, 색상 토큰, Pretendard 글꼴 |
+| `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, 물건 데이터 타입 |
+| `src/utils/productEmoji.ts` | 이름으로 이모지 자동 선택, 직접 고를 수 있는 아이콘 목록 |
+| `src/utils/supabase.ts` | 브라우저용 Supabase 연결 |
+| `supabase/functions/send-reminders/index.ts` | 이메일 알림 함수 코드 사본 |
+
+## 기술 스택
+
+| 구분 | 사용 기술 |
+| --- | --- |
+| 화면 | Next.js 15.5 (App Router, Turbopack), React 19.1, TypeScript |
+| 디자인 | Tailwind CSS 4, Pretendard 글꼴 |
+| 로그인·데이터 | Supabase Auth(Google), Postgres, RLS, @supabase/ssr, @supabase/supabase-js |
+| 알림 | Supabase Edge Functions(Deno), Supabase Cron, Resend |
+| 배포 | GitHub → Vercel 자동 배포 (Hobby 플랜) |
+| 개발 환경 | 원격 Ubuntu 서버에 VS Code Remote-SSH로 접속, 개발 서버 포트 3043 |
+
+알림 함수는 웹사이트와 다른 실행 환경(Deno)에서 돌아간다. 그래서 `tsconfig.json`과 `eslint.config.mjs`에서 `supabase` 폴더를 검사 대상에서 뺐다.
+
+## 데이터 구조와 보안
+
+데이터는 물건(`products`)과 구매 기록(`purchases`) 두 테이블에 저장한다. 다음 구매일은 저장하지 않고 볼 때마다 계산한다. 그래서 기록과 예측이 어긋날 일이 없다. 테이블은 Supabase SQL Editor에서 직접 만들었고, 저장소에 마이그레이션 파일은 없다.
+
+| 테이블 | 칸 | 설명 |
+| --- | --- | --- |
+| products | `id`, `user_id` | 물건 번호, 주인 (`user_id` 기본값은 `auth.uid()`) |
+| products | `name`, `category` | 이름, 분류 (생활용품·화장품·영양제·식품·기타) |
+| products | `icon` | 직접 고른 아이콘. 비어 있으면 이름을 보고 자동으로 고른다 |
+| products | `purchase_url` | 구매처 링크 |
+| products | `expected_days` | 처음 등록할 때 입력한 1개 사용 기간(일) |
+| products | `remind_before_days` | 다음 구매일 며칠 전에 알릴지, 기본 7일 |
+| products | `snoozed_until` | [아직 남았어요]로 미룬 날짜 |
+| products | `last_notified_at` | 마지막으로 알림 메일을 보낸 날짜 |
+| products | `created_at` | 만든 시각 |
+| purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
+| purchases | `purchased_at`, `quantity` | 산 날짜, 산 개수 |
+| purchases | `created_at` | 만든 시각 |
+
+물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다.
+
+물건을 등록할 때는 `products`에 물건을 먼저 넣고, 돌려받은 `id`로 `purchases`에 첫 구매 기록을 넣는다. 저장 전에는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 직접 넣는다.
+
+### 보안
+
+- 두 테이블 모두 행 단위 보안(RLS)을 켜고, 로그인한 본인 데이터만 조회·추가·수정·삭제할 수 있게 정책을 두었다(테이블마다 4개, 모두 8개). 구매 기록은 본인 물건에만 추가할 수 있다.
+- 웹사이트는 공개해도 되는 Publishable key만 쓴다. 이 키로는 RLS를 넘을 수 없다.
+- 알림 함수는 여러 사용자의 데이터를 읽어야 해서 관리자 권한 키(service role)를 쓴다. 이 키는 Supabase 함수 안에서만 쓰이고 웹사이트에는 없다.
+- 알림 함수는 JWT 검사를 끄는 대신, 요청 헤더 `x-cron-secret`이 저장해 둔 `CRON_SECRET`과 같을 때만 실행한다. 그래서 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나오는 게 정상이다.
+
+비밀 값은 저장소에 넣지 않는다. 보관 위치는 다음과 같다.
+
+| 비밀 값 | 보관 위치 | 용도 |
+| --- | --- | --- |
+| Supabase 주소, Publishable key | `.env.local`, Vercel 환경변수 (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | 웹사이트가 Supabase에 접속 |
+| Google Client ID, Secret | Supabase Google 로그인 설정 | Google 로그인 |
+| `RESEND_API_KEY` | Supabase Edge Function Secrets | 메일 발송 |
+| `CRON_SECRET` | Supabase Edge Function Secrets, Cron 요청 헤더 | 예약 작업만 알림 함수 실행 |
+| `APP_URL` | Supabase Edge Function Secrets | 메일 속 대시보드 링크 |
+
+`.env.local`은 `.gitignore`의 `.env*` 규칙으로 GitHub에 올라가지 않는다.
+
+## 계산 규칙
+
+계산은 `src/utils/restock.ts`와 알림 함수가 똑같은 규칙을 쓴다. 한쪽을 바꾸면 다른 쪽도 같이 바꿔야 한다.
+
+**다음 구매일**
+
 ```
-src/
-├── app/
-│   ├── (marketing)/
-│   │   └── page.tsx                 # 랜딩 (SSR, SEO 대상)
-│   ├── (app)/                       # 로그인 필요 영역
-│   │   ├── layout.tsx               # 하단 탭바, 인증 가드
-│   │   ├── home/page.tsx            # 대시보드
-│   │   ├── products/
-│   │   │   ├── new/page.tsx         # 등록 (AI 입력 + 폼)
-│   │   │   └── [id]/
-│   │   │       ├── page.tsx         # 상세
-│   │   │       └── edit/page.tsx
-│   │   ├── notifications/page.tsx   # 알림함
-│   │   └── settings/page.tsx        # 알림 설정, 계정
-│   ├── login/page.tsx
-│   ├── go/[productId]/route.ts      # 클릭 기록 → 구매처 리다이렉트
-│   └── api/                         # Route Handlers (5.1 참고)
-├── components/
-│   ├── product/                     # ProductCard, DepletionBadge, AdjustSheet ...
-│   ├── form/                        # ProductForm, CountFields, DurationFields
-│   ├── ai/                          # NaturalLanguageInput, AiFilledHighlight
-│   └── ui/                          # shadcn/ui 기반 공통 컴포넌트
-├── lib/
-│   ├── prediction/                  # 소진 예측 순수 함수 (테스트 대상 핵심)
-│   │   ├── count.ts
-│   │   ├── duration.ts
-│   │   └── index.ts
-│   ├── ai/                          # 프롬프트, 스키마, 파서
-│   ├── push/                        # 구독 등록, VAPID
-│   ├── db/                          # Drizzle 스키마, 쿼리
-│   └── validators/                  # Zod 스키마 (클라이언트·서버 공용)
-├── hooks/
-└── sw/
-    └── service-worker.ts            # push, notificationclick, 캐시
-```
-
-### 4.2 라우팅
-| 경로 | 페이지 | 설명 |
-|------|--------|------|
-| `/` | 랜딩 | 서비스 소개, 로그인 CTA (비로그인), 로그인 시 `/home`으로 이동 |
-| `/login` | 로그인 | 카카오 / 구글 로그인 |
-| `/home` | 대시보드 | 소진 임박 순 제품 카드, 확인 필요 섹션, 구매 확인 카드 |
-| `/products/new` | 제품 등록 | AI 자연어 입력 → 폼 자동 완성 → 확인 후 저장 |
-| `/products/[id]` | 제품 상세 | 잔여량·예측, 보정, 구매처 링크, 이력 타임라인 |
-| `/products/[id]/edit` | 제품 수정 | 등록 폼 재사용 |
-| `/notifications` | 알림함 | 발송된 알림 목록, 미확인 표시 |
-| `/settings` | 설정 | 알림 시간대, 기본 리드 타임, 푸시 권한 상태, 홈 화면 추가 안내, 탈퇴 |
-| `/go/[productId]` | (리다이렉트) | 클릭 이벤트 기록 후 저장된 구매처로 302 이동 |
-
-### 4.3 상태 관리
-- **서버 상태**: TanStack Query. 쿼리 키 `['products']`, `['product', id]`, `['notifications']`.
-  - 보정/구매 완료는 **낙관적 업데이트** 후 서버 응답으로 확정.
-- **예측 계산 위치**: `lib/prediction`의 순수 함수를 **클라이언트와 서버가 공유**한다. 대시보드는 서버가 내려준 원천 데이터로 클라이언트에서 계산하고, 알림 크론은 같은 함수로 서버에서 계산한다. 계산식이 한 곳에만 존재하도록 유지한다.
-- **폼 상태**: React Hook Form. AI 결과는 `reset(aiResult)`로 주입하고, AI가 채운 필드 목록을 별도 상태로 관리해 하이라이트한다.
-- **UI 상태**: 바텀시트 열림 등 국소 상태는 컴포넌트 내부 `useState`. 전역 UI 상태 라이브러리는 도입하지 않는다.
-- **오프라인**: 서비스 워커가 앱 셸과 마지막 `GET /api/products` 응답을 캐시해 읽기 전용으로 표시.
-
-## 5. 백엔드 구조
-
-### 5.1 API 명세 (요약)
-| Method | Endpoint | 설명 | 인증 필요 |
-|--------|----------|------|----------|
-| GET | `/api/products` | 내 제품 목록 (보관 제외, 예측 계산용 원천 데이터 포함) | O |
-| POST | `/api/products` | 제품 등록 | O |
-| GET | `/api/products/:id` | 제품 상세 + 최근 이벤트 20건 | O |
-| PATCH | `/api/products/:id` | 제품 정보 수정 (이름, 사용량, 리드 타임 등) | O |
-| DELETE | `/api/products/:id` | 보관 처리 (soft delete) | O |
-| POST | `/api/products/:id/check` | 확인/보정 이벤트 기록 (`unchanged`, `more`, `less`, `empty`, `set_quantity`) | O |
-| POST | `/api/products/:id/restock` | 구매 완료 (수량 추가 / 새 개봉 / 예비 +1) | O |
-| POST | `/api/products/:id/links` | 구매처 링크 추가 | O |
-| DELETE | `/api/products/:id/links/:linkId` | 구매처 링크 삭제 | O |
-| POST | `/api/ai/parse` | 자연어 → 등록 폼 JSON | O (Rate limit) |
-| POST | `/api/push/subscribe` | 웹 푸시 구독 정보 저장 | O |
-| DELETE | `/api/push/subscribe` | 구독 해제 | O |
-| GET | `/api/notifications` | 알림함 목록 | O |
-| POST | `/api/notifications/:id/snooze` | 3일 뒤 다시 알림 | O |
-| PATCH | `/api/settings` | 알림 시간대, 기본 리드 타임 등 | O |
-| GET | `/go/:productId?n=:notificationId` | 클릭 기록 후 구매처 리다이렉트 | O |
-| GET | `/api/cron/notify` | 알림 발송 배치 (Vercel Cron 전용) | Cron Secret |
-
-**요청/응답 예시 — `POST /api/products`**
-```json
-{
-  "name": "원데이 렌즈",
-  "category": "lens",
-  "trackingType": "COUNT",
-  "count": { "quantity": 30, "usageAmount": 5, "usagePeriodDays": 7 },
-  "alertLeadDays": 7,
-  "links": [{ "url": "https://www.coupang.com/vp/products/...", "label": "쿠팡" }]
-}
-```
-```json
-{
-  "id": "prd_01J...",
-  "prediction": {
-    "estimatedRemaining": 30,
-    "depletionDate": "2026-12-05",
-    "alertDate": "2026-11-28",
-    "daysLeft": 42,
-    "confidence": "high"
-  }
-}
+다음 구매일 = 마지막 구매일 + 1개 사용 기간 × 마지막 구매 개수
 ```
 
-### 5.2 인증 / 권한
-- Supabase Auth로 카카오·구글 OAuth 로그인. 최초 로그인 시 `profiles` 행 자동 생성(DB 트리거).
-- 세션은 `@supabase/ssr`로 HttpOnly 쿠키에 저장, Next.js 미들웨어에서 `(app)` 그룹 접근 시 검증.
-- 권한 레벨은 `user` 단일. 모든 테이블에 **RLS 정책 `user_id = auth.uid()`** 적용.
-- 크론 엔드포인트는 `Authorization: Bearer ${CRON_SECRET}` 헤더 검증, 서비스 롤 키로 DB 접근.
+**1개 사용 기간**
 
-## 6. 데이터 모델
+- 구매 기록이 1개면 등록할 때 입력한 값(`expected_days`)을 쓴다.
+- 2개 이상이면 연속된 두 구매 사이의 간격을 앞 구매의 개수로 나눈다. 이 값들 중 최근 3개의 평균을 반올림해서 쓴다(최소 1일).
+- 같은 날 두 번 기록한 경우처럼 간격이 0일이면 평균에서 뺀다. 남는 간격이 없으면 입력한 값을 쓴다.
 
-### 6.1 ERD
+**알림 날짜**
+
 ```
-profiles 1 ──── N products 1 ──── N product_events
-   │                 │  1
-   │                 ├──── N purchase_links
-   │                 │
-   │                 └──── N notifications
-   │
-   ├──── N push_subscriptions
-   └──── N ai_parse_logs
+알림 날짜 = 다음 구매일 − 며칠 전 알림(remind_before_days)
 ```
 
-### 6.2 주요 엔티티
+- [아직 남았어요]를 누르면 `snoozed_until`이 오늘 + 3일이 된다. 이 날짜가 원래 알림 날짜보다 늦으면 이 날짜를 쓴다.
+- [샀어요]를 누르면 오늘 날짜로 구매 기록을 추가하고 `snoozed_until`을 지운다.
 
-- **profiles** — 사용자 설정
-  - 필드: `id (uuid, = auth.users.id)`, `nickname`, `email`, `notify_hour (0~23, 기본 9)`, `timezone (기본 'Asia/Seoul')`, `default_lead_days (기본 7)`, `quiet_start`, `quiet_end`, `email_fallback (bool)`, `created_at`
-  - 관계: products, push_subscriptions 1:N
+**대시보드 표시**
 
-- **products** — 관리 대상 제품 (현재 상태의 기준점)
-  - 필드
-    - 공통: `id`, `user_id`, `name`, `category`, `tracking_type ('COUNT' | 'DURATION')`, `alert_lead_days`, `last_checked_at`, `cycle_started_at`, `archived_at`, `created_at`, `updated_at`
-    - 개수형: `qty_at_check (numeric)` — 마지막 확인 시점의 잔여 개수, `usage_amount`, `usage_period_days`, `last_restock_qty`
-    - 기간형: `opened_at (date)`, `expected_duration_days`, `remaining_ratio_at_check (0~1)` — 마지막 확인 시점 잔여 비율, `spare_count (예비 재고, 기본 0)`, `learned_duration_days (nullable)`
-  - 관계: product_events, purchase_links, notifications 1:N
+- 남은 일수 = 다음 구매일 − 오늘. D-day 배지와 "약 N일분 남았어요" 문구에 쓴다.
+- 게이지 길이 = 남은 일수 ÷ (1개 사용 기간 × 마지막 구매 개수). 0~100%로 자른다.
+- 색: 남은 일수가 0 이하면 빨강, 알림 날짜가 지났으면 주황, 그 외는 초록.
 
-- **product_events** — 모든 상태 변경 이력 (append-only)
-  - 필드: `id`, `product_id`, `type ('CREATE' | 'CHECK' | 'ADJUST' | 'RESTOCK' | 'EMPTY' | 'EDIT')`, `payload (jsonb)` — 변경 전후 값, 보정 종류 등, `source ('manual' | 'ai' | 'notification')`, `created_at`
-  - 용도: 마지막 확인일 근거, 기간형 실제 사용 기간 학습, 통계
+**예시**
 
-- **purchase_links** — 구매처
-  - 필드: `id`, `product_id`, `url`, `label`, `sort_order`, `click_count`, `last_clicked_at`
-  - 제약: `url`은 `https?://`만 허용, 제품당 최대 3개
+휴지를 10월 1일에 1개 사고 60일 사용으로 등록하면 다음 구매일은 11월 30일이고, 7일 전 알림이면 11월 23일부터 "곧 사야 해요"에 올라간다. 실제로 11월 25일에 다시 1개를 사면 간격 55일이 반영되어 다음 구매일은 다음 해 1월 19일이 된다.
 
-- **notifications** — 알림 발송 기록 (중복 발송 방지 겸용)
-  - 필드: `id`, `user_id`, `product_id`, `kind ('RESTOCK' | 'RESTOCK_REMIND' | 'CHECK_REQUEST')`, `cycle_key` — `product_id + cycle_started_at`, `scheduled_for`, `sent_at`, `channel ('push' | 'email' | 'inapp')`, `status ('pending' | 'sent' | 'failed' | 'clicked' | 'snoozed')`, `clicked_at`, `read_at`
-  - 제약: `UNIQUE (product_id, cycle_key, kind)` — 사이클당 같은 종류 알림 1회
+**오늘 날짜 기준**
 
-- **push_subscriptions** — 웹 푸시 구독
-  - 필드: `id`, `user_id`, `endpoint (unique)`, `p256dh`, `auth`, `user_agent`, `created_at`, `last_success_at`, `failure_count`
-  - 정책: 푸시 서비스가 404/410 응답 시 즉시 삭제
+웹사이트는 사용자 기기의 시간으로, 알림 함수는 한국 시간으로 오늘을 정한다.
 
-- **ai_parse_logs** — AI 파싱 품질 측정
-  - 필드: `id`, `user_id`, `input_text`, `output_json`, `final_saved_json (nullable)`, `latency_ms`, `model`, `created_at`
-  - 정책: `input_text`는 30일 후 삭제(배치), 무수정 저장 비율 KPI 산출에 사용
+## 이메일 알림
 
-- **categories** (정적 시드 테이블)
-  - 필드: `key`, `label`, `icon`, `default_tracking_type`, `default_duration_days`, `default_lead_days`
-  - 예: `shampoo / 샴푸 / DURATION / 60 / 7`, `lens / 렌즈 / COUNT / - / 7`, `supplement / 영양제 / COUNT / - / 7`
+| 항목 | 내용 |
+| --- | --- |
+| 함수 이름 | 화면 표시 이름 `send-reminders`, 실제 주소(slug) `rapid-service` |
+| 코드 | Supabase 대시보드에 배포된 코드가 실제로 돌아간다. 저장소의 `supabase/functions/send-reminders/index.ts`는 사본이다 |
+| 예약 작업 | Supabase Cron `daily-reminders`, `0 0 * * *` (UTC 0시 = 한국 시간 오전 9시), POST |
+| 발신 주소 | Resend 테스트 주소 `onboarding@resend.dev` |
 
-### 6.3 소진 예측 로직
+실행 순서는 다음과 같다.
 
-> `lib/prediction`의 순수 함수로 구현, 단위 테스트 필수.
+1. Cron이 매일 UTC 0시에 함수를 부른다. 요청에는 `x-cron-secret` 헤더가 들어 있다.
+2. 함수는 헤더가 `CRON_SECRET`과 같은지 확인하고, 다르면 401 `unauthorized`로 끝낸다.
+3. 관리자 권한 키로 모든 물건과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
+4. 알림 날짜가 지났고, `last_notified_at`이 없거나 알림 날짜보다 이전인 물건만 고른다.
+5. 사용자별로 물건을 모아 메일 한 통을 Resend로 보낸다. 받는 주소는 Supabase Auth에 있는 사용자 이메일이다.
+6. 보낸 물건의 `last_notified_at`을 오늘 날짜로 기록해 같은 메일이 반복되지 않게 한다.
 
-**개수형 (COUNT)**
-```
-dailyRate          = usage_amount / usage_period_days          # 예: 5/7 ≈ 0.714개/일
-elapsedDays        = today − last_checked_at
-estimatedRemaining = max(0, qty_at_check − dailyRate × elapsedDays)
-depletionDate      = last_checked_at + ceil(qty_at_check / dailyRate)
-alertDate          = depletionDate − alert_lead_days
-```
-- 예: 30개, 주 5개 → 42일 뒤 소진, 7일 전 알림 → 35일 뒤 알림.
-- 표시: 남은 개수는 정수 내림(`약 23개`), 소진일은 날짜로 표시.
+메일 제목은 `[RefillMe] 곧 다시 살 제품 N개`이고, 본문에는 물건 이름, 다음 구매 예상일, 남은 일수(또는 지난 일수), 구매처 링크, 대시보드 링크가 들어간다. 물건 이름과 링크는 HTML로 해석되지 않게 바꿔서 넣는다.
 
-**기간형 (DURATION)**
-```
-duration           = learned_duration_days ?? expected_duration_days
-dailyRatio         = 1 / duration
-elapsedDays        = today − last_checked_at
-estimatedRatio     = max(0, remaining_ratio_at_check − dailyRatio × elapsedDays)
-daysLeft           = round(estimatedRatio / dailyRatio)
-depletionDate      = today + daysLeft
-alertDate          = depletionDate − alert_lead_days
-```
-- 신규 개봉 시 `remaining_ratio_at_check = 1.0`, `last_checked_at = opened_at`.
-- **보정 버튼**은 `remaining_ratio_at_check`를 현재 추정치에서 조정하고 `last_checked_at = now`로 갱신한다.
+Resend 테스트 주소는 Resend 계정과 같은 이메일로만 보낼 수 있다. 다른 사용자에게 보내려면 발신용 도메인을 등록해야 한다.
 
-  | 버튼 | 처리 |
-  |------|------|
-  | 넉넉해요 | `ratio = min(1, estimatedRatio × 1.2)` |
-  | 그대로예요 | `ratio = estimatedRatio` (확인일만 갱신) |
-  | 생각보다 적어요 | `ratio = estimatedRatio × 0.8` |
-  | 다 썼어요 | `ratio = 0` → 예비 재고가 있으면 "예비 개봉" 제안, 없으면 즉시 구매 알림 |
+함수 코드를 고칠 때는 저장소 파일을 고친 뒤 Supabase 대시보드의 Code 탭에 붙여넣고 Deploy해야 반영된다. 대시보드에서 고쳤다면 저장소 파일도 맞춰 둔다.
 
-- **표시 규칙** (대략적 추정치임을 드러냄)
-  - `daysLeft ≥ 14` → "약 N주 뒤" (반올림)
-  - `3 ≤ daysLeft < 14` → "약 N일 뒤"
-  - `daysLeft < 3` → "곧 떨어져요"
+## 문제 해결 기록
 
-- **사이클 학습 (F-15)**: 구매 완료(새 개봉) 또는 '다 썼어요' 시점에 실제 사용 기간 `actual = 소진일 − opened_at`을 계산하고,
-  `learned_duration_days = round(0.5 × actual + 0.5 × 이전 duration)` 으로 갱신한다(이동 가중 평균). 사용자가 기간 직접 수정 시 학습값을 초기화한다.
+문제 대부분은 코드보다 설정과 연결 과정에서 생겼다. 증상만으로는 원인이 잘 보이지 않아서, 터미널 로그와 브라우저 주소를 단서로 하나씩 좁혀 갔다.
 
-- **예비 재고**: `spare_count > 0`이면 재구매 알림 대신 "예비 제품이 있어요" 앱 내 알림만 표시하고, 예비 개봉 시 `spare_count − 1`.
-
-**신뢰도 (confidence)**
-| 조건 | 값 | UI |
-|------|----|----|
-| 마지막 확인 14일 이내 | high | 기본 표시 |
-| 14~30일 | medium | "마지막 확인 N일 전" 주황색 강조 |
-| 30일 초과 | low | "확인이 필요해요" 배지, 확인 요청 알림 대상 |
-
-## 7. 외부 연동
-
-- **Supabase Auth – 카카오 / 구글 OAuth**: 로그인. 카카오는 이메일 동의를 선택 항목으로 두고, 미동의 시 이메일 대체 알림 비활성화.
-- **Claude API – 자연어 입력 보조**
-  - 엔드포인트: `POST /api/ai/parse` (서버에서만 호출, API 키는 서버 환경변수)
-  - 모델: `claude-haiku-5-5` (짧은 추출 작업, 저지연·저비용)
-  - 방식: tool use로 아래 스키마를 강제해 항상 JSON을 받는다. 시스템 프롬프트에 **오늘 날짜(KST)**를 넣어 "어제 뜯음", "1주일 전에 알려줘" 같은 상대 표현을 해석한다.
-  - 출력 스키마
-    ```json
-    {
-      "name": "렌즈",
-      "category": "lens",
-      "trackingType": "COUNT",
-      "count": { "quantity": 30, "usageAmount": 5, "usagePeriodDays": 7 },
-      "duration": null,
-      "alertLeadDays": 7,
-      "missingFields": [],
-      "notes": null
-    }
-    ```
-    - 기간형 예: "샴푸 오늘 새로 뜯음" → `trackingType: "DURATION"`, `duration: { "openedAt": "2026-10-24", "expectedDurationDays": null }`, `missingFields: ["duration.expectedDurationDays"]` → 클라이언트가 카테고리 기본값(60일)으로 채우고 "기본값" 표시.
-  - 규칙: 문장에 없는 값은 `null` + `missingFields`에 기록(추측 금지). 여러 제품이 섞인 문장은 첫 제품만 처리하고 `notes`로 안내.
-  - 보호 장치: 입력 200자 제한, 사용자당 일 30회 / 분당 5회 rate limit, 5초 타임아웃, 응답은 Zod로 재검증 후 실패 시 수동 폼 전환.
-- **Web Push (VAPID)**: `web-push` 라이브러리로 각 브라우저 푸시 서비스에 발송. 페이로드는 4KB 이하, 제목·본문·`productId`·`notificationId`만 포함.
-- **Resend**: 이메일 대체 알림 (푸시 구독이 없고 `email_fallback = true`인 사용자).
-- **PostHog**: 이벤트 분석 (`product_created`, `ai_parse_used`, `ai_parse_saved_unmodified`, `notification_sent`, `notification_clicked`, `restock_completed` 등).
-
-### 7.1 알림 발송 흐름
-```
-[Vercel Cron 매시 00분] → GET /api/cron/notify
-   1. 현재 시각(KST)의 notify_hour와 일치하고 방해 금지 시간이 아닌 사용자 조회
-   2. 해당 사용자의 활성 제품 로드 → lib/prediction으로 alertDate 계산
-   3. 대상 선정
-      - RESTOCK        : alertDate ≤ today, 이번 사이클 미발송, spare_count = 0
-      - RESTOCK_REMIND : RESTOCK 발송 후 3일 경과 & 미구매 & 미클릭
-      - CHECK_REQUEST  : confidence = low (주 1회, 제품 묶음 1건)
-   4. notifications 행 INSERT (UNIQUE 제약으로 중복 방지) → status = pending
-   5. 사용자 단위로 묶어 발송 (제품 2개 이상이면 "렌즈 외 1개가 곧 떨어져요")
-   6. 결과 반영: 성공 sent / 410·404는 구독 삭제 / 그 외 failed + 재시도 1회
-   7. 푸시 구독 없음 → email_fallback이면 Resend, 아니면 inapp만 기록
-
-[사용자 알림 클릭] → Service Worker notificationclick
-   → clients.openWindow('/go/{productId}?n={notificationId}')
-   → 서버: notifications.status = clicked, purchase_links.click_count++
-   → 302 Redirect → 저장된 구매처 (없으면 /products/{id}?addLink=1)
-
-[사용자 재방문] → /home 진입 시 최근 24시간 내 clicked & 미구매 알림이 있으면
-   "구매하셨나요?" 카드 노출 → POST /api/products/:id/restock
-```
-
-## 8. 인프라 및 배포
-
-### 8.1 환경 구성
-- **개발 (Dev)**: 로컬 Next.js + Supabase CLI(로컬 Docker DB), 테스트용 VAPID 키, AI는 실제 API(저비용 모델) 또는 목 응답 스위치(`AI_MOCK=true`)
-- **스테이징 (Staging)**: Vercel Preview 배포(PR마다) + Supabase 스테이징 프로젝트, Cron 비활성화(수동 호출로 테스트)
-- **운영 (Production)**: Vercel Production + Supabase 운영 프로젝트(서울 리전), Vercel Cron 활성화
-
-주요 환경 변수: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`, `RESEND_API_KEY`, `SENTRY_DSN`, `POSTHOG_KEY`
-
-### 8.2 CI/CD
-- GitHub Actions (PR 시): `lint` → `typecheck` → `vitest`(예측 로직·파서 단위 테스트) → `playwright`(등록·보정·구매 완료 E2E 핵심 3개)
-- 머지 시: Vercel 자동 배포, DB 마이그레이션은 `drizzle-kit migrate`를 배포 전 단계에서 실행
-- `main` 브랜치 보호, 스테이징 확인 후 프로덕션 승격
-
-## 9. 보안 고려사항
-- **데이터 격리**: 모든 사용자 테이블에 RLS 적용, 서비스 롤 키는 크론·서버 전용
-- **오픈 리다이렉트 방지**: `/go/:productId`는 **본인 소유 제품의 저장된 링크**로만 이동. 쿼리스트링으로 URL을 받지 않는다.
-- **URL 검증**: 저장 시 `http/https` 스킴만 허용, `javascript:` 등 차단, 화면 표시 시 도메인만 노출
-- **AI 프롬프트 인젝션**: 사용자 입력은 추출 대상 데이터로만 취급, 출력은 스키마 검증 후 폼 프리필에만 사용(서버 동작·저장 트리거 없음)
-- **비밀 관리**: API 키는 Vercel 환경변수, 클라이언트 번들 노출 금지(`NEXT_PUBLIC_` 접두사는 공개 키만)
-- **Rate limit**: AI 파싱, 로그인, 링크 추가 엔드포인트에 사용자/IP 기반 제한 (Upstash Redis 또는 DB 카운터)
-- **개인정보**: AI 입력 원문 30일 보관 후 삭제, 탈퇴 시 CASCADE 삭제
-
-## 10. 성능 및 확장성
-- 대시보드는 `GET /api/products` 1회 호출, 예측은 클라이언트 계산 → 서버 부하 최소화
-- 인덱스: `products(user_id, archived_at)`, `notifications(user_id, created_at desc)`, `notifications(product_id, cycle_key, kind) unique`, `profiles(notify_hour)`
-- 크론은 사용자를 `notify_hour`로 시간대 분산 처리 → 1회 실행당 처리량 = 전체 사용자 / 24
-- 사용자 1만 명 이상 시: 크론 → 큐(Supabase Queues / Upstash QStash) 기반 팬아웃으로 전환, 푸시 발송 병렬도 제한(동시 50)
-- 랜딩 페이지는 정적 생성(SSG) + CDN 캐시
-
-## 11. 모니터링 및 로깅
-- **에러**: Sentry (클라이언트·서버·서비스 워커)
-- **크론 헬스체크**: 실행마다 `cron_runs` 기록(대상 수, 성공/실패 수, 소요 시간), 2시간 이상 미실행 시 이메일 경보
-- **푸시 품질**: 일별 발송 성공률, 구독 만료(410) 비율 대시보드
-- **AI 품질**: 평균 지연, 실패율, 무수정 저장 비율(ai_parse_logs) 주간 리포트
-- **제품 지표**: PostHog 퍼널 — 가입 → 첫 등록 → 푸시 허용 → 첫 알림 클릭 → 첫 구매 완료
-
-## 12. 기술적 결정 기록 (ADR)
-| 날짜 | 결정 사항 | 배경 | 대안 |
-|------|----------|------|------|
-| 2026-10-24 | 네이티브 앱 대신 PWA + 웹 푸시 | 1인/소규모 개발, 설치 허들 제거, 링크 공유로 유입 | React Native(개발·심사 비용), 카카오 알림톡(비즈 채널·건당 비용) |
-| 2026-10-24 | 예측값을 저장하지 않고 "확인 시점 상태 + 사용 속도"로 매번 계산 | 시간 경과에 따른 값 갱신 배치가 불필요, 보정 로직 단순화 | 매일 잔여량 차감 배치(누락·중복 위험) |
-| 2026-10-24 | 기간형 잔여량을 비율(0~1)로 관리 | 용량(ml)을 모르는 사용자가 대부분, 보정 버튼과 자연스럽게 연결 | ml 단위 관리(입력 부담), 단순 날짜 계산(보정 불가) |
-| 2026-10-24 | AI는 폼 프리필만, 저장은 사용자 확인 후 | 파싱 오류가 데이터 오염으로 이어지는 것 방지, 신뢰 확보 | AI 결과 자동 저장(속도↑, 오류 리스크↑) |
-| 2026-10-24 | Supabase(BaaS) 채택 | Auth·DB·RLS 일괄 제공, 운영 부담 최소 | Firebase(NoSQL로 이력 집계 불리), 자체 Express + RDS |
-| 2026-10-24 | 크론 매시 실행 + 사용자 알림 시간대 | 사용자가 원하는 시간에 알림, 처리량 분산 | 하루 1회 일괄 발송(알림 시간 선택 불가) |
+| 증상 | 원인 | 해결 |
+| --- | --- | --- |
+| /login 접속 시 404 | 로그인 페이지가 프로젝트 안의 또 다른 프로젝트(`refill-me` 폴더)에만 있었음 | 필요한 파일을 바깥 프로젝트로 옮기고 안쪽 폴더는 분리 |
+| VS Code 원격 접속이 멈춤 (LocalLockTimeout, 서버 초기화 대기) | 서버에 9일 넘게 남아 있던 VS Code 프로세스와 서로 다른 버전이 엉킴 | 내 계정의 VS Code 서버 프로세스를 끝내고 설치 폴더를 지운 뒤 다시 접속 |
+| Supabase 주소를 찾을 수 없음 (`DNS_PROBE_FINISHED_NXDOMAIN`) | 무료 플랜 프로젝트가 오래 쓰지 않아 일시정지됨 | 대시보드에서 프로젝트 재개 |
+| Google 로그인 후 404 | 로그인 후 돌아올 `/auth/callback`이 없었음 | code를 세션으로 바꾸는 `route.ts` 작성 |
+| `Unable to exchange external code` | Supabase에 입력한 Google Client Secret이 맞지 않음 | 새 Secret을 만들어 Supabase에 다시 입력 |
+| 세션 교환 실패 (ByteString 오류) | `.env.local`의 키 자리에 한글 안내 문구가 그대로 들어 있었음 | Supabase Publishable key로 바꾸고 개발 서버 재시작 |
+| 로그인 후 다시 로그인 화면 | 첫 화면이 로그인 여부와 상관없이 `/login`으로 보냄 | 로그인 상태에 따라 `/dashboard` 또는 `/login`으로 보내도록 수정 |
+| 기존 테이블과 이름 충돌 | 초안 기준으로 만든 빈 테이블이 남아 있었음 | 데이터가 없는 것을 확인하고 지운 뒤 새 구조로 생성 |
+| 물건 저장 시 `new row violates row-level security policy` | 오래 열어둔 탭에서 로그인 세션이 사라진 상태로 저장 | 새로고침 후 다시 로그인. 저장 전에 로그인 확인과 `user_id` 지정 추가 |
+| 스타일이 적용되지 않음 | Tailwind 4에 3버전 문법(`@tailwind`)을 씀 | `@import "tailwindcss"`로 변경 |
+| 숫자 칸에 045처럼 표시 | 숫자 입력에 숫자 값을 그대로 넘기면 앞의 0이 남음 | `value={String(값)}`처럼 문자열로 넘김 |
+| 배포 사이트에서 로그인 후 localhost:3000으로 이동 | Supabase Site URL이 기본값이고 배포 주소가 허용 목록에 없었음 | Site URL을 배포 주소로 바꾸고 Redirect URLs에 개발·배포 주소를 모두 등록 |
+| 알림 함수 코드를 저장소에 넣자 TypeScript 검사 실패 (그대로 두면 `npm run build`와 Vercel 배포도 실패) | 웹사이트 검사가 Deno 코드(`Deno`, `npm:` import)를 이해하지 못함 | `tsconfig.json`과 `eslint.config.mjs`에서 `supabase` 폴더 제외 |
+| 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 하지 않음 | `git status -sb`에 `[ahead N]`이 보이면 push |

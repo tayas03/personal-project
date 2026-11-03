@@ -55,7 +55,7 @@
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `supabase/functions/send-reminders/index.ts` | 이메일 알림 Edge Function 코드 사본 |
 
-`docs/` 폴더의 `architecture.md`, `prd.md` 등은 첫 초안 기준이라 현재 구현과 다르다(예: `tracking_type`, `product_events`, API 라우트 목록). 구조를 판단할 때 따르지 말고, 이 파일과 실제 코드를 기준으로 한다.
+`docs/`의 `prd.md`, `architecture.md`, `wireframe.md`는 현재 구현 기준 문서다. 코드를 바꿔 내용이 달라지면 이 문서들도 맞춘다. `docs/archive/`는 첫 초안 기록(벤치마킹 포함)이라 현재 구현과 다르다(예: `tracking_type`, `product_events`, API 라우트 목록). 구조를 판단할 때 따르지 않는다.
 
 ## 데이터베이스 (Supabase)
 
@@ -132,7 +132,7 @@
 ## 앞으로 할 일
 
 - [x] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`)
-- [ ] `docs/` 문서를 현재 구현에 맞게 갱신 (claude.ai에서 만든 "RefillMe 프로젝트 문서"를 Markdown으로 내보내 사용)
+- [x] `docs/` 문서를 현재 구현에 맞게 갱신 (초안은 `docs/archive/`로 이동)
 - [ ] AI 주문 내역 정리: 주문 내용 텍스트를 붙여넣으면 이름·개수·날짜를 뽑아 등록 폼 채우기. Claude API 키가 준비되면 진행, 키는 서버 쪽에서만 사용
 - [ ] 물건 사진 직접 올리기(Supabase Storage) 검토
 - [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송)
