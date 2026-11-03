@@ -53,6 +53,7 @@
 | `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, `ProductWithPurchases` 타입 |
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `supabase/functions/send-reminders/index.ts` | 이메일 알림 Edge Function 코드 사본 |
 
 `docs/` 폴더의 `architecture.md`, `prd.md` 등은 첫 초안 기준이라 현재 구현과 다르다(예: `tracking_type`, `product_events`, API 라우트 목록). 구조를 판단할 때 따르지 말고, 이 파일과 실제 코드를 기준으로 한다.
 
@@ -92,7 +93,8 @@
 
 ## 이메일 알림
 
-- Edge Function: 화면 표시 이름은 `send-reminders`, 실제 주소(slug)는 `rapid-service`. 코드가 저장소에 없고 Supabase 대시보드에만 있다.
+- Edge Function: 화면 표시 이름은 `send-reminders`, 실제 주소(slug)는 `rapid-service`. 코드 사본은 `supabase/functions/send-reminders/index.ts`에 있다. 실제로 돌아가는 건 Supabase 대시보드에 배포된 코드라서, 이 파일을 고치면 사용자가 대시보드 Code 탭에 붙여넣고 Deploy해야 반영된다. 대시보드에서 고쳤다면 이 파일도 맞춘다.
+- 이 함수는 Deno에서 돌아가서 웹사이트 검사 대상이 아니다. `tsconfig.json`의 `exclude`와 `eslint.config.mjs`의 `ignores`에 `supabase`를 넣어 두었다. 빼면 `npm run build`가 실패한다.
 - Cron `daily-reminders`: `0 0 * * *`(UTC, 한국 시간 오전 9시)에 POST, 헤더 `x-cron-secret`.
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
@@ -129,7 +131,7 @@
 
 ## 앞으로 할 일
 
-- [ ] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`). 사용자가 Supabase 대시보드 Code 탭에서 복사해 오면 저장
+- [x] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`)
 - [ ] `docs/` 문서를 현재 구현에 맞게 갱신 (claude.ai에서 만든 "RefillMe 프로젝트 문서"를 Markdown으로 내보내 사용)
 - [ ] AI 주문 내역 정리: 주문 내용 텍스트를 붙여넣으면 이름·개수·날짜를 뽑아 등록 폼 채우기. Claude API 키가 준비되면 진행, 키는 서버 쪽에서만 사용
 - [ ] 물건 사진 직접 올리기(Supabase Storage) 검토

@@ -30,6 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# 개발 서버 로그 등 (server.log 포함)
+*.log
+
 # env files (can opt-in for committing if needed)
 .env*
 
