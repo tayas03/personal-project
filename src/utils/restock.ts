@@ -88,6 +88,7 @@ export function getSchedule(product: ProductWithPurchases, today = getTodayStrin
     lastPurchasedAt: last.purchased_at,
     cycleDays: cycle.days,
     cycleLearned: cycle.learned,
+    totalDays: cycle.days * last.quantity,
     nextPurchaseDate: fromDayNumber(nextDay),
     remindDate: fromDayNumber(remindDay),
     daysLeft: nextDay - todayDay,

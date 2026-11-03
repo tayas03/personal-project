@@ -1,25 +1,38 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
+import { getProductEmoji } from '@/utils/productEmoji'
+import { addDays, getTodayString } from '@/utils/restock'
 
-const CATEGORIES = ['생활용품', '화장품', '영양제', '식품', '기타']
+const CATEGORIES = [
+  { name: '생활용품', emoji: '🏠' },
+  { name: '화장품', emoji: '💄' },
+  { name: '영양제', emoji: '💊' },
+  { name: '식품', emoji: '🍽️' },
+  { name: '기타', emoji: '📦' },
+]
 
-// 오늘 날짜를 'YYYY-MM-DD' 형식으로 (한국 시간 기준)
-function getToday() {
-  const now = new Date()
-  const offset = now.getTimezoneOffset() * 60000
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
+const DAY_PRESETS = [7, 14, 30, 60, 90]
+
+const inputClass =
+  'w-full rounded-xl border border-ink/10 bg-mist px-4 py-3 outline-none focus:border-tide focus:bg-white'
+
+// '2026-12-03' → '12월 3일'
+function formatMonthDay(dateStr: string) {
+  const [, m, d] = dateStr.split('-').map(Number)
+  return `${m}월 ${d}일`
 }
 
 export default function NewProductPage() {
   const router = useRouter()
 
   const [name, setName] = useState('')
-  const [category, setCategory] = useState(CATEGORIES[0])
+  const [category, setCategory] = useState(CATEGORIES[0].name)
   const [purchaseUrl, setPurchaseUrl] = useState('')
-  const [purchasedAt, setPurchasedAt] = useState(getToday())
+  const [purchasedAt, setPurchasedAt] = useState(getTodayString())
   const [quantity, setQuantity] = useState(1)
   const [expectedDays, setExpectedDays] = useState(30)
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
@@ -27,12 +40,17 @@ export default function NewProductPage() {
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
+  // 입력 중인 값으로 다음 구매 예상일 미리 계산
+  const nextDate =
+    purchasedAt && expectedDays >= 1 && quantity >= 1
+      ? addDays(purchasedAt, expectedDays * quantity)
+      : null
+
   const handleSave = async () => {
     setErrorMessage('')
 
-    // 입력값 확인
     if (!name.trim()) {
-      setErrorMessage('제품명을 입력해 주세요.')
+      setErrorMessage('물건 이름을 입력해 주세요.')
       return
     }
     if (quantity < 1) {
@@ -43,22 +61,22 @@ export default function NewProductPage() {
       setErrorMessage('사용 기간은 1일 이상이어야 해요.')
       return
     }
+    if (remindBeforeDays < 0) {
+      setErrorMessage('알림 시점은 0일 이상이어야 해요.')
+      return
+    }
 
     setSaving(true)
     const supabase = createClient()
 
-    // 로그인한 사용자 확인
     const { data: userData, error: userError } = await supabase.auth.getUser()
     if (userError || !userData.user) {
-      setErrorMessage(
-        `로그인 정보를 확인할 수 없어요: ${userError?.message ?? '다시 로그인해 주세요'}`
-      )
+      setErrorMessage('로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.')
       setSaving(false)
       return
     }
     const userId = userData.user.id
 
-    // 1) 제품 저장
     const { data: product, error: productError } = await supabase
       .from('products')
       .insert({
@@ -73,12 +91,11 @@ export default function NewProductPage() {
       .single()
 
     if (productError || !product) {
-      setErrorMessage(`제품 저장에 실패했어요: ${productError?.message ?? ''}`)
+      setErrorMessage(`물건을 저장하지 못했어요: ${productError?.message ?? ''}`)
       setSaving(false)
       return
     }
 
-    // 2) 첫 구매 기록 저장
     const { error: purchaseError } = await supabase.from('purchases').insert({
       user_id: userId,
       product_id: product.id,
@@ -87,7 +104,7 @@ export default function NewProductPage() {
     })
 
     if (purchaseError) {
-      setErrorMessage(`구매 기록 저장에 실패했어요: ${purchaseError.message}`)
+      setErrorMessage(`구매 기록을 저장하지 못했어요: ${purchaseError.message}`)
       setSaving(false)
       return
     }
@@ -96,109 +113,178 @@ export default function NewProductPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-6">
-      <h1 className="text-2xl font-bold">제품 등록</h1>
-
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">제품명</span>
-        <input
-          className="rounded border px-3 py-2"
-          placeholder="예: 휴지 30롤"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">분류</span>
-        <select
-          className="rounded border px-3 py-2"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
+    <div className="min-h-screen pb-32">
+      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6">
+        <Link
+          href="/dashboard"
+          aria-label="대시보드로 돌아가기"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg"
         >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </label>
+          ←
+        </Link>
+        <h1 className="text-xl font-bold">물건 등록</h1>
+      </header>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">구매처 링크 (선택)</span>
-        <input
-          className="rounded border px-3 py-2"
-          placeholder="쿠팡 등 상품 페이지 주소"
-          value={purchaseUrl}
-          onChange={(e) => setPurchaseUrl(e.target.value)}
-        />
-      </label>
+      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5">
+        {/* 미리보기 */}
+        <div className="flex items-center gap-4 rounded-2xl bg-tide p-5 text-white">
+          <span
+            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl"
+            aria-hidden="true"
+          >
+            {getProductEmoji(name, category)}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-lg font-bold">{name.trim() || '어떤 물건인가요?'}</p>
+            <p className="text-sm text-white/80">
+              {nextDate
+                ? `${formatMonthDay(nextDate)}쯤 다시 살 때가 돼요`
+                : '사용 기간을 입력해 주세요'}
+            </p>
+          </div>
+        </div>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">구매일</span>
-        <input
-          type="date"
-          className="rounded border px-3 py-2"
-          value={purchasedAt}
-          onChange={(e) => setPurchasedAt(e.target.value)}
-        />
-      </label>
+        {/* 물건 정보 */}
+        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+          <label className="flex flex-col gap-2">
+            <span className="font-semibold">물건 이름</span>
+            <input
+              className={inputClass}
+              placeholder="예: 휴지 30롤, 샴푸"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">구매 수량</span>
-        <input
-          type="number"
-          min={1}
-          className="rounded border px-3 py-2"
-          value={String(quantity)}
-          onChange={(e) => setQuantity(Number(e.target.value))}
-        />
-        <span className="text-sm text-gray-500">
-          같은 제품을 2묶음 샀다면 2. 다음 구매 시점이 그만큼 늦게 계산돼요.
-        </span>
-      </label>
+          <div className="flex flex-col gap-2">
+            <span className="font-semibold">분류</span>
+            <div className="flex flex-wrap gap-2">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => setCategory(c.name)}
+                  className={`rounded-full px-4 py-2 text-sm ${
+                    category === c.name ? 'bg-ink text-white' : 'bg-mist text-ink'
+                  }`}
+                >
+                  {c.emoji} {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">1개를 보통 며칠 쓰나요?</span>
-        <input
-          type="number"
-          min={1}
-          className="rounded border px-3 py-2"
-          value={String(expectedDays)}
-          onChange={(e) => setExpectedDays(Number(e.target.value))}
-        />
-        <span className="text-sm text-gray-500">
-          대략이면 충분해요. 다시 살 때마다 실제 간격으로 자동 보정돼요.
-        </span>
-      </label>
+          <label className="flex flex-col gap-2">
+            <span className="font-semibold">구매처 링크 (선택)</span>
+            <input
+              className={inputClass}
+              placeholder="쿠팡 등 상품 페이지 주소를 붙여넣으세요"
+              value={purchaseUrl}
+              onChange={(e) => setPurchaseUrl(e.target.value)}
+            />
+          </label>
+        </section>
 
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">며칠 전에 알려드릴까요?</span>
-        <input
-          type="number"
-          min={0}
-          className="rounded border px-3 py-2"
-          value={String(remindBeforeDays)}
-          onChange={(e) => setRemindBeforeDays(Number(e.target.value))}
-        />
-      </label>
+        {/* 구매와 사용 기간 */}
+        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+          <label className="flex flex-col gap-2">
+            <span className="font-semibold">산 날짜</span>
+            <input
+              type="date"
+              className={inputClass}
+              value={purchasedAt}
+              onChange={(e) => setPurchasedAt(e.target.value)}
+            />
+          </label>
 
-      {errorMessage && <p className="text-red-600">{errorMessage}</p>}
+          <div className="flex flex-col gap-2">
+            <span className="font-semibold">산 개수</span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                aria-label="개수 줄이기"
+                className="h-11 w-11 rounded-full bg-mist text-xl"
+              >
+                −
+              </button>
+              <span className="w-10 text-center text-lg font-bold">{quantity}</span>
+              <button
+                type="button"
+                onClick={() => setQuantity((q) => q + 1)}
+                aria-label="개수 늘리기"
+                className="h-11 w-11 rounded-full bg-mist text-xl"
+              >
+                +
+              </button>
+            </div>
+            <span className="text-sm text-ink/50">
+              2묶음을 샀다면 2로 해주세요. 다음 구매 시점이 그만큼 늦어져요.
+            </span>
+          </div>
 
-      <div className="flex gap-2">
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex-1 rounded bg-black px-4 py-2 text-white disabled:opacity-50"
-        >
-          {saving ? '저장 중...' : '저장하기'}
-        </button>
-        <button
-          onClick={() => router.push('/dashboard')}
-          className="rounded border px-4 py-2"
-        >
-          취소
-        </button>
+          <div className="flex flex-col gap-2">
+            <span className="font-semibold">1개를 보통 며칠 쓰나요?</span>
+            <div className="flex flex-wrap gap-2">
+              {DAY_PRESETS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setExpectedDays(d)}
+                  className={`rounded-full px-4 py-2 text-sm ${
+                    expectedDays === d ? 'bg-ink text-white' : 'bg-mist text-ink'
+                  }`}
+                >
+                  {d}일
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                className={`${inputClass} w-28`}
+                value={String(expectedDays)}
+                onChange={(e) => setExpectedDays(Number(e.target.value))}
+              />
+              <span>일</span>
+            </div>
+            <span className="text-sm text-ink/50">
+              대략이면 충분해요. 다시 살 때마다 실제 간격으로 맞춰져요.
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="font-semibold">며칠 전에 알려드릴까요?</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                className={`${inputClass} w-28`}
+                value={String(remindBeforeDays)}
+                onChange={(e) => setRemindBeforeDays(Number(e.target.value))}
+              />
+              <span>일 전</span>
+            </div>
+          </div>
+        </section>
+
+        {errorMessage && (
+          <p className="rounded-xl bg-out/10 px-4 py-3 text-out">{errorMessage}</p>
+        )}
+      </main>
+
+      {/* 아래 고정 등록 버튼 */}
+      <div className="fixed inset-x-0 bottom-0 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="mx-auto max-w-xl">
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50"
+          >
+            {saving ? '등록하는 중...' : '등록하기'}
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -1,6 +1,19 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
 @import "tailwindcss";
 
+/* RefillMe 디자인 색상과 글꼴 */
+@theme {
+  --color-ink: #1d2b3a;     /* 글자, 주요 버튼 */
+  --color-mist: #eef3f1;    /* 화면 배경 */
+  --color-tide: #2f7f86;    /* 헤더 청록색 */
+  --color-plenty: #3aa58a;  /* 넉넉함 (초록) */
+  --color-soon: #f2a93b;    /* 곧 떨어짐 (주황) */
+  --color-out: #e2574c;     /* 다 씀 (빨강) */
+  --font-sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
 body {
-  font-family: var(--font-geist-sans), "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  background-color: var(--color-mist);
+  color: var(--color-ink);
   word-break: keep-all;
 }
