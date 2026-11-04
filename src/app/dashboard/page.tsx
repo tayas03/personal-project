@@ -11,12 +11,15 @@ import {
   type ProductWithPurchases,
 } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
+import { getPhotoUrls } from '@/utils/productPhoto'
+import ProductThumb from '@/components/ProductThumb'
 
 type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
 type ProductRow = {
   product: ProductWithPurchases
   schedule: Schedule
+  photoUrl: string | null
 }
 
 const SNOOZE_DAYS = 3
@@ -76,7 +79,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
       )
 
     if (error) {
@@ -85,10 +88,19 @@ export default function DashboardPage() {
       return
     }
 
+    const products = (data ?? []) as ProductWithPurchases[]
+
+    // 사진이 있는 물건만 보기용 임시 주소를 한 번에 받아옴. 실패하면 아이콘이 보인다
+    const photoUrls = await getPhotoUrls(
+      supabase,
+      products.flatMap((p) => (p.image_path ? [p.image_path] : []))
+    )
+
     const result: ProductRow[] = []
-    for (const product of (data ?? []) as ProductWithPurchases[]) {
+    for (const product of products) {
       const schedule = getSchedule(product)
-      if (schedule) result.push({ product, schedule })
+      const photoUrl = product.image_path ? (photoUrls[product.image_path] ?? null) : null
+      if (schedule) result.push({ product, schedule, photoUrl })
     }
     result.sort((a, b) => a.schedule.daysLeft - b.schedule.daysLeft)
 
@@ -304,7 +316,7 @@ function ProductCard({
   onBought: (product: ProductWithPurchases) => void
   onSnooze: (product: ProductWithPurchases) => void
 }) {
-  const { product, schedule } = row
+  const { product, schedule, photoUrl } = row
 
   // 남은 양 비율 (0~100%)
   const percent = Math.max(
@@ -317,12 +329,11 @@ function ProductCard({
       className={`rounded-2xl bg-white p-4 ${schedule.isDue ? 'ring-2 ring-soon/60' : ''}`}
     >
       <div className="flex items-center gap-3">
-        <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-mist text-2xl"
-          aria-hidden="true"
-        >
-          {product.icon ?? getProductEmoji(product.name, product.category)}
-        </span>
+        <ProductThumb
+          photoUrl={photoUrl}
+          emoji={product.icon ?? getProductEmoji(product.name, product.category)}
+          className="h-12 w-12 rounded-xl bg-mist text-2xl"
+        />
         <div className="min-w-0 flex-1">
           <Link
             href={`/products/${product.id}`}

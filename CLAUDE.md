@@ -54,6 +54,10 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
+| `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
+| `src/utils/productPhoto.ts` | 사진 줄이기(긴 쪽 800px JPEG), Storage 올리기·지우기, signed URL 만들기 |
+| `src/utils/useObjectUrl.ts` | 아직 올리지 않은 사진의 미리보기 주소 |
 | `supabase/functions/send-reminders/index.ts` | 이메일 알림 Edge Function 코드 사본 |
 
 `docs/`의 `prd.md`, `architecture.md`, `wireframe.md`는 현재 구현 기준 문서다. 코드를 바꿔 내용이 달라지면 이 문서들도 맞춘다. `docs/archive/`는 첫 초안 기록(벤치마킹 포함)이라 현재 구현과 다르다(예: `tracking_type`, `product_events`, API 라우트 목록). 구조를 판단할 때 따르지 않는다.
@@ -68,7 +72,7 @@
 
 테이블:
 
-- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
+- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `created_at`
 
 규칙:
@@ -76,6 +80,15 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+
+물건 사진(Storage):
+
+- 비공개 버킷 `product-photos`(파일당 1MB, `image/jpeg`만). SQL Editor에서 `storage.buckets`에 insert해서 만들었다.
+- 경로는 `사용자ID/무작위이름.jpg`. `storage.objects` 정책 3개(select·insert·delete)가 첫 폴더 이름(`storage.foldername(name)[1]`)이 `auth.uid()`와 같은지 검사한다. 경로 규칙을 바꾸면 정책도 바꿔야 한다.
+- 덮어쓰기(upsert)는 하지 않아서 update 정책이 없다. 사진을 바꿀 때는 새 이름으로 올리고, 물건 저장이 성공하면 예전 파일을 지운다. 저장이 실패하면 방금 올린 파일을 지운다.
+- 물건을 삭제하면 행을 지운 뒤 사진 파일도 지운다. 등록이 실패해 되돌릴 때도 사진을 지운다.
+- 화면에서는 `createSignedUrls`로 1시간짜리 주소를 받아 `<img>`로 보여준다(`next/image` 아님).
+- 알림 메일에는 사진을 넣지 않는다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
 ## 다음 구매일 계산 규칙
@@ -135,7 +148,7 @@
 - [x] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`)
 - [x] `docs/` 문서를 현재 구현에 맞게 갱신 (초안은 `docs/archive/`로 이동)
 - [ ] AI 주문 내역 정리: 주문 내용 텍스트를 붙여넣으면 이름·개수·날짜를 뽑아 등록 폼 채우기. Claude API 키가 준비되면 진행, 키는 서버 쪽에서만 사용
-- [ ] 물건 사진 직접 올리기(Supabase Storage) 검토
+- [x] 물건 사진 직접 올리기(Supabase Storage)
 - [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송)
 - [ ] 아이폰 홈 화면 앱에서 로그인 흐름 점검
 - [ ] 물건 등록을 데이터베이스 함수 하나로 처리해서 중간 실패 완전히 막기. 지금은 구매 기록 저장이 실패하면 물건을 지워 되돌리지만, 되돌리기까지 실패하면 대시보드에 안 보이는 물건이 남을 수 있다. Supabase SQL Editor에서 만들 함수의 SQL은 사용자에게 안내한다

@@ -7,6 +7,10 @@ import { createClient } from '@/utils/supabase'
 import { getSchedule } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
+import PhotoPicker from '@/components/PhotoPicker'
+import ProductThumb from '@/components/ProductThumb'
+import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
+import { useObjectUrl } from '@/utils/useObjectUrl'
 
 const CATEGORIES = [
   { name: '생활용품', emoji: '🏠' },
@@ -48,6 +52,13 @@ export default function ProductDetailPage() {
   const [name, setName] = useState('')
   const [category, setCategory] = useState(CATEGORIES[0].name)
   const [icon, setIcon] = useState<string | null>(null)
+  // 사진: 저장된 경로와 보기 주소, 아직 저장 안 한 새 사진, [사진 빼기]를 눌렀는지
+  const [imagePath, setImagePath] = useState<string | null>(null)
+  const [savedPhotoUrl, setSavedPhotoUrl] = useState<string | null>(null)
+  const [newPhoto, setNewPhoto] = useState<Blob | null>(null)
+  const [photoRemoved, setPhotoRemoved] = useState(false)
+  const newPhotoUrl = useObjectUrl(newPhoto)
+  const photoUrl = newPhotoUrl ?? (photoRemoved ? null : savedPhotoUrl)
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [expectedDays, setExpectedDays] = useState(30)
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
@@ -70,7 +81,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -89,6 +100,14 @@ export default function ProductDetailPage() {
     setName(data.name)
     setCategory(data.category)
     setIcon(data.icon)
+    setImagePath(data.image_path)
+    setSavedPhotoUrl(
+      data.image_path
+        ? ((await getPhotoUrls(supabase, [data.image_path]))[data.image_path] ?? null)
+        : null
+    )
+    setNewPhoto(null)
+    setPhotoRemoved(false)
     setPurchaseUrl(data.purchase_url ?? '')
     setExpectedDays(data.expected_days)
     setRemindBeforeDays(data.remind_before_days)
@@ -124,12 +143,38 @@ export default function ProductDetailPage() {
 
     setSaving(true)
     const supabase = createClient()
+
+    // 새 사진이 있으면 먼저 올림
+    let nextImagePath = photoRemoved ? null : imagePath
+    let uploadedPath: string | null = null
+    if (newPhoto) {
+      const { data: userData } = await supabase.auth.getUser()
+      if (!userData.user) {
+        setErrorMessage('로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.')
+        setSaving(false)
+        return
+      }
+      const { path, error: uploadError } = await uploadProductPhoto(
+        supabase,
+        userData.user.id,
+        newPhoto
+      )
+      if (uploadError || !path) {
+        setErrorMessage(`사진을 올리지 못했어요: ${uploadError?.message ?? ''}`)
+        setSaving(false)
+        return
+      }
+      uploadedPath = path
+      nextImagePath = path
+    }
+
     const { error } = await supabase
       .from('products')
       .update({
         name: name.trim(),
         category,
         icon,
+        image_path: nextImagePath,
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
@@ -137,10 +182,29 @@ export default function ProductDetailPage() {
       .eq('id', productId)
 
     if (error) {
+      // 저장이 안 됐으니 방금 올린 사진은 지우고, 예전 사진은 그대로 둔다
+      if (uploadedPath) await removeProductPhoto(supabase, uploadedPath)
       setErrorMessage(`변경 내용을 저장하지 못했어요: ${error.message}`)
-    } else {
-      setMessage('변경 내용을 저장했어요.')
+      setSaving(false)
+      return
     }
+
+    // 사진을 바꾸거나 뺐으면 예전 사진 파일을 지운다
+    if (imagePath && imagePath !== nextImagePath) {
+      await removeProductPhoto(supabase, imagePath)
+    }
+    if (imagePath !== nextImagePath) {
+      setImagePath(nextImagePath)
+      setSavedPhotoUrl(
+        nextImagePath
+          ? ((await getPhotoUrls(supabase, [nextImagePath]))[nextImagePath] ?? null)
+          : null
+      )
+      setNewPhoto(null)
+      setPhotoRemoved(false)
+    }
+
+    setMessage('변경 내용을 저장했어요.')
     setSaving(false)
   }
 
@@ -169,6 +233,8 @@ export default function ProductDetailPage() {
       setErrorMessage(`물건을 삭제하지 못했어요: ${error.message}`)
       return
     }
+    // 물건이 지워진 뒤 사진 파일도 정리
+    if (imagePath) await removeProductPhoto(supabase, imagePath)
     router.replace('/dashboard')
   }
 
@@ -197,6 +263,7 @@ export default function ProductDetailPage() {
     name,
     category,
     icon,
+    image_path: imagePath,
     purchase_url: purchaseUrl || null,
     expected_days: expectedDays,
     remind_before_days: remindBeforeDays,
@@ -220,12 +287,11 @@ export default function ProductDetailPage() {
       <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5">
         {/* 미리보기 */}
         <div className="flex items-center gap-4 rounded-2xl bg-tide p-5 text-white">
-          <span
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl"
-            aria-hidden="true"
-          >
-            {icon ?? getProductEmoji(name, category)}
-          </span>
+          <ProductThumb
+            photoUrl={photoUrl}
+            emoji={icon ?? getProductEmoji(name, category)}
+            className="h-16 w-16 rounded-2xl bg-white/15 text-4xl"
+          />
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{name.trim() || '이름 없음'}</p>
             {preview && (
@@ -270,6 +336,18 @@ export default function ProductDetailPage() {
               ))}
             </div>
           </div>
+
+          <PhotoPicker
+            photoUrl={photoUrl}
+            onPick={(blob) => {
+              setNewPhoto(blob)
+              setPhotoRemoved(false)
+            }}
+            onRemove={() => {
+              setNewPhoto(null)
+              setPhotoRemoved(true)
+            }}
+          />
 
           <IconPicker
             value={icon}

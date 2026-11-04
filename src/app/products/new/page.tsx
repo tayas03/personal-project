@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
+import PhotoPicker from '@/components/PhotoPicker'
+import ProductThumb from '@/components/ProductThumb'
 import { addDays, getTodayString } from '@/utils/restock'
+import { removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
+import { useObjectUrl } from '@/utils/useObjectUrl'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 
 const CATEGORIES = [
@@ -33,6 +37,8 @@ export default function NewProductPage() {
 
   const [name, setName] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<Blob | null>(null) // 줄여 둔 사진, 등록할 때 올림
+  const photoPreviewUrl = useObjectUrl(photo)
   const [category, setCategory] = useState(CATEGORIES[0].name)
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [purchasedAt, setPurchasedAt] = useState(getTodayString())
@@ -89,6 +95,18 @@ export default function NewProductPage() {
     }
     const userId = userData.user.id
 
+    // 사진을 먼저 올려 두고, 물건을 저장할 때 경로를 함께 넣는다
+    let imagePath: string | null = null
+    if (photo) {
+      const { path, error: uploadError } = await uploadProductPhoto(supabase, userId, photo)
+      if (uploadError || !path) {
+        setErrorMessage(`사진을 올리지 못했어요: ${uploadError?.message ?? ''}`)
+        setSaving(false)
+        return
+      }
+      imagePath = path
+    }
+
     const { data: product, error: productError } = await supabase
       .from('products')
       .insert({
@@ -96,6 +114,7 @@ export default function NewProductPage() {
         name: name.trim(),
         category,
         icon,
+        image_path: imagePath,
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
@@ -104,6 +123,7 @@ export default function NewProductPage() {
       .single()
 
     if (productError || !product) {
+      if (imagePath) await removeProductPhoto(supabase, imagePath) // 쓰이지 않을 사진 정리
       setErrorMessage(`물건을 저장하지 못했어요: ${productError?.message ?? ''}`)
       setSaving(false)
       return
@@ -122,6 +142,7 @@ export default function NewProductPage() {
         .from('products')
         .delete()
         .eq('id', product.id)
+      if (!rollbackError && imagePath) await removeProductPhoto(supabase, imagePath)
 
       setErrorMessage(
         rollbackError
@@ -151,12 +172,11 @@ export default function NewProductPage() {
       <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5">
         {/* 미리보기 */}
         <div className="flex items-center gap-4 rounded-2xl bg-tide p-5 text-white">
-          <span
-            className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-4xl"
-            aria-hidden="true"
-          >
-            {icon ?? getProductEmoji(name, category)}
-          </span>
+          <ProductThumb
+            photoUrl={photoPreviewUrl}
+            emoji={icon ?? getProductEmoji(name, category)}
+            className="h-16 w-16 rounded-2xl bg-white/15 text-4xl"
+          />
           <div className="min-w-0">
             <p className="truncate text-lg font-bold">{name.trim() || '어떤 물건인가요?'}</p>
             <p className="text-sm text-white/80">
@@ -221,6 +241,12 @@ export default function NewProductPage() {
               ))}
             </div>
           </div>
+
+          <PhotoPicker
+            photoUrl={photoPreviewUrl}
+            onPick={setPhoto}
+            onRemove={() => setPhoto(null)}
+          />
 
           <IconPicker
             value={icon}

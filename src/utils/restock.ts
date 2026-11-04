@@ -10,6 +10,7 @@ export type ProductWithPurchases = {
   name: string
   category: string
   icon: string | null // 사용자가 고른 아이콘 (null = 자동)
+  image_path: string | null // Storage의 사진 경로 (null = 사진 없음, 아이콘 표시)
   purchase_url: string | null
   expected_days: number
   remind_before_days: number

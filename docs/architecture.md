@@ -19,6 +19,7 @@ flowchart LR
     subgraph supabase["Supabase"]
         auth["Auth<br>로그인 세션"]
         db[("Postgres<br>products · purchases<br>RLS")]
+        storage[("Storage<br>product-photos<br>비공개")]
         cron["Cron<br>매일 09:00 KST"]
         fn["Edge Function<br>send-reminders"]
     end
@@ -28,6 +29,7 @@ flowchart LR
     vercel -- "Google 로그인 요청" --> auth
     auth <--> google
     vercel -- "본인 데이터만 읽기·쓰기" --> db
+    vercel -- "본인 사진만 올리기·보기·지우기" --> storage
     cron -- "POST + x-cron-secret" --> fn
     fn -- "전체 물건 읽기<br>보낸 날짜 기록" --> db
     fn -- "사용자별 메일 한 통" --> resend
@@ -58,6 +60,10 @@ flowchart LR
 | `src/app/manifest.ts`, `src/app/layout.tsx` | 홈 화면 앱 정보, 제목, 테마 색 |
 | `src/app/globals.css` | Tailwind 불러오기, 색상 토큰, Pretendard 글꼴 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `src/components/PhotoPicker.tsx` | 사진 고르기 (카메라로 찍기, 앨범에서 고르기, 사진 빼기) |
+| `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘을 보여주는 칸 |
+| `src/utils/productPhoto.ts` | 사진 줄이기, Storage에 올리기·지우기, 보기용 임시 주소 만들기 |
+| `src/utils/useObjectUrl.ts` | 아직 올리지 않은 사진의 미리보기 주소 |
 | `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, 물건 데이터 타입 |
 | `src/utils/productEmoji.ts` | 이름으로 이모지 자동 선택, 직접 고를 수 있는 아이콘 목록 |
 | `src/utils/quickProducts.ts` | 등록 화면의 "자주 사는 물건" 칩 목록 (이름, 분류, 사용 기간) |
@@ -86,6 +92,7 @@ flowchart LR
 | products | `id`, `user_id` | 물건 번호, 주인 (`user_id` 기본값은 `auth.uid()`) |
 | products | `name`, `category` | 이름, 분류 (생활용품·화장품·영양제·식품·기타) |
 | products | `icon` | 직접 고른 아이콘. 비어 있으면 이름을 보고 자동으로 고른다 |
+| products | `image_path` | Storage에 올린 사진의 경로(`사용자ID/파일이름.jpg`). 비어 있으면 아이콘을 보여준다 |
 | products | `purchase_url` | 구매처 링크 |
 | products | `expected_days` | 처음 등록할 때 입력한 1개 사용 기간(일) |
 | products | `remind_before_days` | 다음 구매일 며칠 전에 알릴지, 기본 7일 |
@@ -101,6 +108,18 @@ flowchart LR
 물건을 등록할 때는 `products`에 물건을 먼저 넣고, 돌려받은 `id`로 `purchases`에 첫 구매 기록을 넣는다. 저장 전에는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 직접 넣는다.
 
 두 번의 저장은 하나로 묶여 있지 않다. 그래서 구매 기록 저장이 실패하면 방금 만든 물건을 지워서 되돌리고, 사용자에게 다시 시도하라고 안내한다. 구매 기록이 없는 물건은 다음 구매일을 계산할 수 없어 대시보드에 보이지 않기 때문이다. 되돌리기까지 실패하면 물건이 남을 수 있으며, 이때는 새로고침한 뒤 다시 시도하라고 안내한다.
+
+### 물건 사진 (Storage)
+
+사진은 Supabase Storage의 비공개 버킷 `product-photos`에 `사용자ID/무작위이름.jpg`로 저장하고, 그 경로를 `products.image_path`에 넣는다. 버킷은 파일 하나에 1MB까지, JPEG만 받는다.
+
+- 올리기 전에 브라우저에서 긴 쪽 800px 이하, 품질 0.8 JPEG로 줄인다. 다시 그려 저장하므로 촬영 위치 같은 사진 속 정보(EXIF)도 빠진다.
+- 비공개 버킷이라 주소만으로는 볼 수 없다. 화면은 1시간짜리 임시 주소(signed URL)를 받아서 보여준다. 대시보드는 사진이 있는 물건의 주소를 한 번에 받는다.
+- 매번 새 이름으로 올리고 덮어쓰지 않는다. 사진을 바꾸면 물건 정보를 저장한 뒤 예전 파일을 지우고, 저장이 실패하면 방금 올린 파일을 지운다.
+- 등록할 때는 사진을 먼저 올리고 물건을 저장한다. 물건이나 첫 구매 기록 저장이 실패해 되돌리면 사진도 지운다.
+- 물건을 삭제하면 행이 지워진 뒤 사진 파일을 지운다. 파일 지우기가 실패하면 쓰지 않는 파일이 Storage에 남을 수 있지만 화면에는 영향이 없다.
+
+보안 규칙(`storage.objects`의 RLS 정책 3개): 로그인한 사용자는 `product-photos` 버킷에서 첫 폴더 이름이 자기 사용자 ID인 파일만 보기(select)·올리기(insert)·지우기(delete)를 할 수 있다. 덮어쓰기를 하지 않으므로 수정(update) 정책은 두지 않았다.
 
 ### 보안
 
