@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import { addDays, getTodayString } from '@/utils/restock'
+import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 
 const CATEGORIES = [
   { name: '생활용품', emoji: '🏠' },
@@ -47,6 +48,15 @@ export default function NewProductPage() {
     purchasedAt && expectedDays >= 1 && quantity >= 1
       ? addDays(purchasedAt, expectedDays * quantity)
       : null
+
+  // 자주 사는 물건 칩: 이름·분류·사용 기간을 채우고, 아이콘은 새 이름에 맞게 자동으로 돌림
+  const applyQuickProduct = (q: QuickProduct) => {
+    setName(q.name)
+    setCategory(q.category)
+    setExpectedDays(q.days)
+    setIcon(null)
+    setErrorMessage('')
+  }
 
   const handleSave = async () => {
     setErrorMessage('')
@@ -156,6 +166,31 @@ export default function NewProductPage() {
             </p>
           </div>
         </div>
+
+        {/* 자주 사는 물건 빠른 추가 */}
+        <section className="flex flex-col gap-3 rounded-2xl bg-white p-5">
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold">자주 사는 물건</span>
+            <span className="text-sm text-ink/50">
+              누르면 아래 칸이 채워져요. 기간은 대략이라 바꿔도 돼요.
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_PRODUCTS.map((q) => (
+              <button
+                key={q.name}
+                type="button"
+                onClick={() => applyQuickProduct(q)}
+                aria-pressed={name === q.name}
+                className={`rounded-full px-4 py-2 text-sm ${
+                  name === q.name ? 'bg-ink text-white' : 'bg-mist text-ink'
+                }`}
+              >
+                {getProductEmoji(q.name, q.category)} {q.name}
+              </button>
+            ))}
+          </div>
+        </section>
 
         {/* 물건 정보 */}
         <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">

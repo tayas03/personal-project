@@ -60,6 +60,7 @@ flowchart LR
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, 물건 데이터 타입 |
 | `src/utils/productEmoji.ts` | 이름으로 이모지 자동 선택, 직접 고를 수 있는 아이콘 목록 |
+| `src/utils/quickProducts.ts` | 등록 화면의 "자주 사는 물건" 칩 목록 (이름, 분류, 사용 기간) |
 | `src/utils/supabase.ts` | 브라우저용 Supabase 연결 |
 | `supabase/functions/send-reminders/index.ts` | 이메일 알림 함수 코드 사본 |
 

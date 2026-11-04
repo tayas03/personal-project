@@ -44,7 +44,7 @@
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
-| `src/app/products/new/page.tsx` | 물건 등록 |
+| `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩) |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제 |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
@@ -52,6 +52,7 @@
 | `src/utils/supabase.ts` | 브라우저용 Supabase 클라이언트 (`createBrowserClient`) |
 | `src/utils/restock.ts` | 다음 구매일 계산, 날짜 함수, `ProductWithPurchases` 타입 |
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
+| `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `supabase/functions/send-reminders/index.ts` | 이메일 알림 Edge Function 코드 사본 |
 
