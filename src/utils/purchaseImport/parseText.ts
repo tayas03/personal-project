@@ -2,7 +2,8 @@
 // 사진에서 읽은 글자(글자 인식)와 복사해서 붙여넣은 글자 모두 이 함수를 거친다.
 // 완벽하게 읽는 것이 목표가 아니라, 여러 개 등록 화면의 목록을 미리 채워서 입력을 줄이는 것이 목표다.
 
-export type ParsedItem = { name: string; quantity: number }
+// lineIndex: 읽은 글자에서 몇 번째 줄(0부터)에서 나온 품목인지. 사진이면 그 줄의 원본 조각을 보여줄 때 쓴다.
+export type ParsedItem = { name: string; quantity: number; lineIndex: number }
 export type ParsedPurchase = { date: string | null; items: ParsedItem[] }
 
 // 이 낱말이 들어 있는 줄은 품목이 아니라고 보고 건너뛴다 (띄어쓰기 없이 비교)
@@ -150,15 +151,13 @@ function parseLine(raw: string) {
 }
 
 export function parsePurchaseText(text: string, today: string): ParsedPurchase {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
+  const allLines = text.split(/\r?\n/).map((l) => l.trim()) // 줄 번호를 지키려고 빈 줄도 남겨 둠
+  const lines = allLines.filter(Boolean)
 
   const date = findPurchaseDate(lines, today)
   const items: ParsedItem[] = []
 
-  for (const original of lines) {
+  for (const [lineIndex, original] of allLines.entries()) {
     const raw = original.replace(BADGE_PATTERN, ' ').trim()
     if (!raw) continue
     const compact = raw.toLowerCase().replace(/\s/g, '')
@@ -190,7 +189,7 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
       continue
     }
 
-    items.push({ name: name.slice(0, 60), quantity: quantity ?? 1 })
+    items.push({ name: name.slice(0, 60), quantity: quantity ?? 1, lineIndex })
   }
 
   // 같은 품목이 여러 번 나오면 개수를 더해서 하나로 (예: 같은 물건을 분리 배송으로 3번 받음)

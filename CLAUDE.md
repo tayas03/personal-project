@@ -61,7 +61,7 @@
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
-| `src/utils/purchaseImport/readImage.ts` | 사진 → 글자 (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 확신 점수 45 미만 낱말 제외). AI로 바꿀 때 이 파일만 교체 |
+| `src/utils/purchaseImport/readImage.ts` | 사진 → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 확신 점수 45 미만 낱말 제외). `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
 | `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님 |
 | `src/utils/purchaseImport/guessProduct.ts` | 오타 고치기 `correctName`(한 글자씩 띄운 한글 붙이기, `RULES` 낱말·기존 물건 이름과 자음·모음 하나 차이면 교체), 이름 → 분류·사용 기간 짐작(낱말 표 `RULES`), 비슷한 기존 물건 찾기 |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타): 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기], 영수증·주문 캡처 공용) / 글자 붙여넣기 |
@@ -96,6 +96,7 @@
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
 - 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`을 비운다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
+- 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
 물건 사진(Storage):
 
@@ -110,8 +111,8 @@
 
 - 영수증·주문 캡처 사진과 붙여넣은 글자는 브라우저 안에서만 읽는다. 서버(Supabase Storage 포함)에 올리거나 저장하지 않는다. 카드 번호 일부, 매장·주소 정보가 들어 있을 수 있다.
 - 자동 저장하지 않는다. 여러 개 등록 화면 목록만 채우고, 사용자가 확인·수정한 뒤 저장한다.
+- 사진으로 읽은 줄에는 원본 사진 조각(`sourceImage`)을 함께 보여준다. 이것도 메모리에만 두고 저장 객체에 넣지 않는다.
 - 이름이 비슷한 기존 물건이 있으면 줄마다 "기존 물건에 샀어요 기록 추가"(기본) / "새 물건으로 등록"을 고른다. 기존 쪽은 `register_products`에 `product_id`로 넘긴다.
-- 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
 ## 다음 구매일 계산 규칙
 

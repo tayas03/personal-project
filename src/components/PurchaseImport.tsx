@@ -2,7 +2,7 @@
 
 import { useState, type ChangeEvent } from 'react'
 import { getTodayString } from '@/utils/restock'
-import { readImageText, type ReadProgress } from '@/utils/purchaseImport/readImage'
+import { readImageText, type ReadProgress, type ReadResult } from '@/utils/purchaseImport/readImage'
 import { parsePurchaseText, type ParsedPurchase } from '@/utils/purchaseImport/parseText'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import FieldLabel from '@/components/FieldLabel'
@@ -21,8 +21,8 @@ const MODES: { key: Mode; label: string }[] = [
 export default function PurchaseImport({
   onParsed,
 }: {
-  // 읽은 결과를 목록에 넣고, 실제로 넣은 개수를 돌려준다
-  onParsed: (result: ParsedPurchase) => number
+  // 읽은 결과를 목록에 넣고, 실제로 넣은 개수를 돌려준다. 사진이면 줄마다 원본 조각을 만드는 함수도 넘긴다.
+  onParsed: (result: ParsedPurchase, cropLine?: ReadResult['cropLine']) => number
 }) {
   const [mode, setMode] = useState<Mode>('photo')
   const [pasted, setPasted] = useState('')
@@ -33,10 +33,10 @@ export default function PurchaseImport({
 
   const busy = progress !== null
 
-  const applyText = (text: string) => {
+  const applyText = (text: string, cropLine?: ReadResult['cropLine']) => {
     setRawText(text)
     const result = parsePurchaseText(text, getTodayString())
-    const added = onParsed(result)
+    const added = onParsed(result, cropLine)
     if (added === 0) {
       setMessage('')
       setError('품목을 찾지 못했어요. 다른 방법을 써 보거나 아래에서 직접 입력해 주세요.')
@@ -59,8 +59,8 @@ export default function PurchaseImport({
     setError('')
     setProgress({ stage: 'loading', percent: 0 })
     try {
-      const text = await readImageText(file, setProgress)
-      applyText(text)
+      const { text, cropLine } = await readImageText(file, setProgress)
+      applyText(text, cropLine)
     } catch {
       setError('사진을 읽지 못했어요. 다른 사진으로 하거나 [글자 붙여넣기]를 써 보세요.')
     }

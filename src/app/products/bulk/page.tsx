@@ -15,6 +15,7 @@ import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import PurchaseImport from '@/components/PurchaseImport'
 import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
+import type { ReadResult } from '@/utils/purchaseImport/readImage'
 import {
   correctName,
   findSimilarProduct,
@@ -38,6 +39,7 @@ type Row = {
   purchasedAt: string
   match: ExistingProduct | null // 이름이 비슷한 기존 물건 (구매 내역으로 채운 줄만)
   useExisting: boolean // true면 새 물건 대신 match에 구매 기록만 추가
+  sourceImage: string | null // 사진에서 이 품목을 읽은 줄의 원본 조각 (브라우저 메모리에만, 저장 안 함)
 }
 
 const MAX_ROWS = 50 // 데이터베이스 함수의 한 번 저장 한도와 같음
@@ -85,6 +87,7 @@ export default function BulkRegisterPage() {
     purchasedAt: getTodayString(),
     match: null,
     useExisting: false,
+    sourceImage: null,
     ...fields,
   })
 
@@ -95,7 +98,7 @@ export default function BulkRegisterPage() {
   }
 
   // 구매 내역에서 읽은 품목을 줄로 넣음. 분류·사용 기간은 이름으로 짐작하고, 비슷한 기존 물건이 있으면 연결
-  const handleParsed = (result: ParsedPurchase) => {
+  const handleParsed = (result: ParsedPurchase, cropLine?: ReadResult['cropLine']) => {
     const room = MAX_ROWS - rows.length
     const existingNames = existing.map((p) => p.name)
     const newRows = result.items.slice(0, room).map((item) => {
@@ -110,6 +113,7 @@ export default function BulkRegisterPage() {
         purchasedAt: result.date ?? getTodayString(),
         match,
         useExisting: match !== null,
+        sourceImage: cropLine?.(item.lineIndex) ?? null,
       })
     })
     addRows(newRows)
@@ -412,6 +416,19 @@ export default function BulkRegisterPage() {
                         />
                       </label>
                     </div>
+
+                    {/* 사진에서 읽은 줄의 원본 조각: 읽은 이름과 비교해 오타를 찾기 쉽게 */}
+                    {row.sourceImage && (
+                      <div className="mt-3 flex flex-col gap-1 md:flex-row md:items-center md:gap-3">
+                        <span className="shrink-0 text-sm text-ink/50">사진 원본</span>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={row.sourceImage}
+                          alt={`${i + 1}번째 줄을 읽은 사진 부분`}
+                          className="max-h-12 max-w-full self-start rounded border border-ink/10 bg-white object-contain"
+                        />
+                      </div>
+                    )}
 
                     {row.match && (
                       <div className="mt-3 flex flex-col gap-2 rounded-lg border border-tide/30 bg-tide/5 p-3 text-sm md:flex-row md:items-center md:justify-between">
