@@ -6,6 +6,8 @@ type Product = {
   id: string
   user_id: string
   name: string
+  category: string
+  icon: string | null
   purchase_url: string | null
   expected_days: number
   remind_before_days: number
@@ -68,6 +70,149 @@ function escapeHtml(text: string) {
     .replace(/"/g, '&quot;')
 }
 
+// ── 알림 메일 모양 ──
+// 메일 프로그램은 웹사이트 스타일 파일을 못 읽어서, 표(table)와 글자 안 스타일(style="...")로 만든다.
+// 색은 웹사이트 globals.css의 색상 토큰과 같은 값이다.
+const COLOR = {
+  ink: '#1d2b3a',
+  mist: '#eef3f1',
+  tide: '#2f7f86',
+  soon: '#f2a93b',
+  out: '#e2574c',
+  gray: '#6b7680',
+  line: '#d8dfe3',
+}
+const FONT = "-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif"
+
+// 아이콘을 직접 고르지 않은 물건은 분류 아이콘을 쓴다 (웹사이트 categories.ts와 같음)
+const CATEGORY_EMOJI: Record<string, string> = {
+  생활용품: '🏠',
+  화장품: '💄',
+  영양제: '💊',
+  식품: '🍽️',
+  기타: '📦',
+}
+
+type MailItem = { product: Product; nextDate: string; daysLeft: number }
+
+// '2026-11-11' → '11월 11일'
+function formatMonthDay(date: string) {
+  const [, m, d] = date.split('-').map(Number)
+  return `${m}월 ${d}일`
+}
+
+// 대시보드와 같은 글자
+function dDayText(daysLeft: number) {
+  if (daysLeft > 0) return `D-${daysLeft}`
+  if (daysLeft === 0) return 'D-DAY'
+  return `D+${Math.abs(daysLeft)}`
+}
+
+function remainingText(daysLeft: number) {
+  if (daysLeft > 0) return `약 ${daysLeft}일분 남았어요`
+  if (daysLeft === 0) return '오늘쯤 다 쓸 것 같아요'
+  return `예상보다 ${Math.abs(daysLeft)}일 지났어요`
+}
+
+// 구매처 링크는 http/https 주소일 때만 버튼으로 넣는다
+const isWebUrl = (url: string | null): url is string => !!url && /^https?:\/\//i.test(url)
+
+function mailButton(href: string, label: string, primary: boolean) {
+  const look = primary
+    ? `background:${COLOR.ink};color:#ffffff;border:1px solid ${COLOR.ink};`
+    : `background:#ffffff;color:${COLOR.ink};border:1px solid ${COLOR.line};`
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 6px 6px 0;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;${look}">${label}</a>`
+}
+
+function buildEmail(items: MailItem[], appUrl: string) {
+  const list = [...items].sort((a, b) => a.daysLeft - b.daysLeft) // 급한 것부터
+  const firstName = list[0].product.name
+  const subject =
+    list.length === 1
+      ? `[RefillMe] ${firstName}, 곧 다시 살 때예요`
+      : `[RefillMe] ${firstName} 외 ${list.length - 1}개, 곧 다시 살 때예요`
+  const footerText = '[샀어요]나 [아직 남았어요]를 누르기 전까지 매일 오전 9시에 알려드려요.'
+
+  const cards = list
+    .map(({ product, nextDate, daysLeft }) => {
+      const over = daysLeft <= 0
+      const accent = over ? COLOR.out : COLOR.soon
+      const icon = escapeHtml(product.icon ?? CATEGORY_EMOJI[product.category] ?? '📦')
+      const buttons =
+        (isWebUrl(product.purchase_url) ? mailButton(product.purchase_url, '🛒 구매처 열기', true) : '') +
+        mailButton(`${appUrl}/products/${product.id}`, '자세히 보기', !isWebUrl(product.purchase_url))
+      return `
+        <tr><td style="padding:0 0 12px 0;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid ${accent};border-radius:12px;">
+            <tr><td style="padding:16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+                <td width="48" style="width:48px;height:48px;background:${COLOR.mist};border-radius:10px;text-align:center;font-size:24px;line-height:48px;">${icon}</td>
+                <td style="padding-left:12px;">
+                  <div style="font-size:16px;font-weight:700;color:${COLOR.ink};">${escapeHtml(product.name)}</div>
+                  <div style="font-size:13px;color:${COLOR.gray};">${escapeHtml(product.category)}</div>
+                </td>
+                <td align="right" style="white-space:nowrap;vertical-align:top;">
+                  <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${accent};color:${over ? '#ffffff' : COLOR.ink};font-size:13px;font-weight:700;">${dDayText(daysLeft)}</span>
+                </td>
+              </tr></table>
+              <p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:${COLOR.ink};">
+                <strong>${remainingText(daysLeft)}</strong>
+                <span style="color:${COLOR.gray};"> · ${formatMonthDay(nextDate)}쯤 다시 사기</span>
+              </p>
+              <div style="margin-top:12px;">${buttons}</div>
+            </td></tr>
+          </table>
+        </td></tr>`
+    })
+    .join('')
+
+  const html = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:${COLOR.mist};">
+  <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(list.map((i) => i.product.name).join(', '))} · ${remainingText(list[0].daysLeft)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.mist};">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:${FONT};word-break:keep-all;">
+        <tr><td style="background:${COLOR.tide};border-radius:16px;padding:24px;color:#ffffff;">
+          <div style="font-size:18px;font-weight:800;letter-spacing:-0.3px;">RefillMe</div>
+          <div style="margin-top:16px;font-size:22px;font-weight:700;line-height:1.4;">곧 다시 살 물건이 ${list.length}개 있어요</div>
+          <div style="margin-top:4px;font-size:14px;color:#d7ecee;">떨어지기 전에 미리 챙겨 두세요.</div>
+        </td></tr>
+        <tr><td style="padding:16px 0 0;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${cards}</table>
+        </td></tr>
+        <tr><td align="center" style="padding:4px 0 0;">${mailButton(`${appUrl}/dashboard`, 'RefillMe에서 모두 보기', true)}</td></tr>
+        <tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:${COLOR.gray};text-align:center;">
+          ${footerText}<br>버튼은 RefillMe 대시보드에 있어요.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`
+
+  // 글자만 보이는 메일 프로그램용
+  const text = [
+    `곧 다시 살 물건이 ${list.length}개 있어요.`,
+    '',
+    ...list.map(({ product, nextDate, daysLeft }) => {
+      const link = isWebUrl(product.purchase_url) ? `\n  구매처: ${product.purchase_url}` : ''
+      return `- ${product.name} (${dDayText(daysLeft)}): ${remainingText(daysLeft)} · ${formatMonthDay(nextDate)}쯤 다시 사기${link}`
+    }),
+    '',
+    `RefillMe에서 모두 보기: ${appUrl}/dashboard`,
+    footerText,
+  ].join('\n')
+
+  return { subject, html, text }
+}
+
 Deno.serve(async (req) => {
   // 예약 작업이 보낸 암호가 맞는지 확인 (맞지 않으면 실행하지 않음)
   const cronSecret = Deno.env.get('CRON_SECRET')
@@ -92,7 +237,7 @@ Deno.serve(async (req) => {
   const { data: products, error } = await supabase
     .from('products')
     .select(
-      'id, user_id, name, purchase_url, expected_days, remind_before_days, snoozed_until, last_notified_at, purchases(purchased_at, quantity)'
+      'id, user_id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, last_notified_at, purchases(purchased_at, quantity)'
     )
     .eq('is_sample', false) // 대시보드에서 넣은 예시 물건은 알리지 않음
 
@@ -101,7 +246,7 @@ Deno.serve(async (req) => {
   }
 
   // 사용자별로 알릴 제품 모으기
-  const byUser = new Map<string, { product: Product; nextDate: string; daysLeft: number }[]>()
+  const byUser = new Map<string, MailItem[]>()
 
   for (const product of (products ?? []) as Product[]) {
     const schedule = getSchedule(product)
@@ -133,22 +278,7 @@ Deno.serve(async (req) => {
       continue
     }
 
-    const listHtml = items
-      .map(({ product, nextDate, daysLeft }) => {
-        const status =
-          daysLeft > 0 ? `${daysLeft}일 남음` : daysLeft === 0 ? '오늘 소진 예상' : `${-daysLeft}일 지남`
-        const link = product.purchase_url
-          ? ` · <a href="${escapeHtml(product.purchase_url)}">구매처 열기</a>`
-          : ''
-        return `<li><strong>${escapeHtml(product.name)}</strong> — 다음 구매 예상 ${nextDate} (${status})${link}</li>`
-      })
-      .join('')
-
-    const html = `
-      <p>곧 다시 사야 할 제품이 있어요.</p>
-      <ul>${listHtml}</ul>
-      <p><a href="${appUrl}/dashboard">RefillMe에서 확인하기</a></p>
-    `
+    const { subject, html, text } = buildEmail(items, appUrl)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -159,8 +289,9 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: 'RefillMe <onboarding@resend.dev>',
         to: [email],
-        subject: `[RefillMe] 곧 다시 살 제품 ${items.length}개`,
+        subject,
         html,
+        text,
       }),
     })
 
