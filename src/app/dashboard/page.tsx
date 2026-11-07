@@ -17,7 +17,8 @@ import {
   removeSampleProducts,
   REMOVE_SAMPLES_CONFIRM,
 } from '@/utils/sampleProducts'
-import { choiceClass, wideWidth } from '@/utils/ui'
+import { choiceClass, inputClass, wideWidth } from '@/utils/ui'
+import { CATEGORIES } from '@/utils/categories'
 import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
@@ -36,6 +37,10 @@ type ProductRow = {
 type Filter = 'all' | 'due' | 'ok'
 
 const SNOOZE_DAYS = 3
+const SEARCH_MIN = 4 // 물건이 이만큼 있을 때부터 찾기·분류 거르기를 보여줌 (적을 때는 화면만 복잡해짐)
+
+// 찾기 비교용: 띄어쓰기를 빼고 소문자로
+const normalize = (text: string) => text.toLowerCase().replace(/\s/g, '')
 
 // '2026-12-03' → '12월 3일'
 function formatMonthDay(dateStr: string) {
@@ -76,6 +81,8 @@ export default function DashboardPage() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [sampleBusy, setSampleBusy] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('') // 물건 이름 찾기
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null) // null이면 전체 분류
   const [errorMessage, setErrorMessage] = useState('')
   const [savedCount, setSavedCount] = useState(0) // 여러 개 등록 뒤 "N개를 저장했어요"
 
@@ -219,7 +226,24 @@ export default function DashboardPage() {
   }
 
   const dueRows = rows.filter((r) => r.schedule.isDue)
-  const okRows = rows.filter((r) => !r.schedule.isDue)
+
+  // 찾기·분류 거르기를 적용한 목록 (위쪽 큰 문구는 전체 기준)
+  const showTools = rows.length >= SEARCH_MIN
+  const q = normalize(query)
+  const searching = q !== '' || categoryFilter !== null
+  const visibleRows = rows.filter(
+    (r) =>
+      (categoryFilter === null || r.product.category === categoryFilter) &&
+      (q === '' || normalize(r.product.name).includes(q))
+  )
+  const shownDue = visibleRows.filter((r) => r.schedule.isDue)
+  const shownOk = visibleRows.filter((r) => !r.schedule.isDue)
+  const presentCategories = CATEGORIES.filter((c) => rows.some((r) => r.product.category === c.name))
+  const clearSearch = () => {
+    setQuery('')
+    setCategoryFilter(null)
+  }
+  const emptyText = (text: string) => (searching ? '찾는 조건에 맞는 물건이 없어요.' : text)
   const sampleCount = rows.filter((r) => r.product.is_sample).length
 
   const headline =
@@ -230,9 +254,9 @@ export default function DashboardPage() {
         : '첫 물건을 등록해 볼까요?'
 
   const filters: { key: Filter; label: string; count: number }[] = [
-    { key: 'all', label: '전체', count: rows.length },
-    { key: 'due', label: '곧 사야 해요', count: dueRows.length },
-    { key: 'ok', label: '여유 있어요', count: okRows.length },
+    { key: 'all', label: '전체', count: visibleRows.length },
+    { key: 'due', label: '곧 사야 해요', count: shownDue.length },
+    { key: 'ok', label: '여유 있어요', count: shownOk.length },
   ]
 
   const renderCards = (list: ProductRow[]) => (
@@ -322,6 +346,49 @@ export default function DashboardPage() {
               ))}
             </div>
 
+            {/* 찾기·분류 거르기 (물건이 SEARCH_MIN개 이상일 때) */}
+            {showTools && (
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-center">
+                <label className="relative md:w-72">
+                  <span className="sr-only">물건 이름 찾기</span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm"
+                  >
+                    🔍
+                  </span>
+                  <input
+                    type="search"
+                    className={`${inputClass} pl-10`}
+                    placeholder="물건 이름 찾기"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div role="group" aria-label="분류로 거르기" className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCategoryFilter(null)}
+                    aria-pressed={categoryFilter === null}
+                    className={`rounded-full px-3 py-1.5 text-sm ${choiceClass(categoryFilter === null)}`}
+                  >
+                    전체 분류
+                  </button>
+                  {presentCategories.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => setCategoryFilter(categoryFilter === c.name ? null : c.name)}
+                      aria-pressed={categoryFilter === c.name}
+                      className={`rounded-full px-3 py-1.5 text-sm ${choiceClass(categoryFilter === c.name)}`}
+                    >
+                      {c.emoji} {c.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {sampleCount > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-tide/30 bg-tide/5 px-4 py-3 text-sm">
                 <span>
@@ -338,35 +405,44 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {filter === 'all' && (
-              <>
-                {dueRows.length > 0 && (
-                  <section className="flex flex-col gap-3">
-                    <SectionTitle title="곧 사야 해요" hint="알림 날짜가 된 물건" />
-                    {renderCards(dueRows)}
-                  </section>
-                )}
-                {okRows.length > 0 && (
-                  <section className="flex flex-col gap-3">
-                    <SectionTitle title="여유 있어요" hint="아직 넉넉한 물건" />
-                    {renderCards(okRows)}
-                  </section>
-                )}
-              </>
-            )}
+            {filter === 'all' &&
+              (visibleRows.length > 0 ? (
+                <>
+                  {shownDue.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <SectionTitle title="곧 사야 해요" hint="알림 날짜가 된 물건" />
+                      {renderCards(shownDue)}
+                    </section>
+                  )}
+                  {shownOk.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <SectionTitle title="여유 있어요" hint="아직 넉넉한 물건" />
+                      {renderCards(shownOk)}
+                    </section>
+                  )}
+                </>
+              ) : (
+                <EmptyFilter text={emptyText('')} onClear={searching ? clearSearch : undefined} />
+              ))}
 
             {filter === 'due' &&
-              (dueRows.length > 0 ? (
-                renderCards(dueRows)
+              (shownDue.length > 0 ? (
+                renderCards(shownDue)
               ) : (
-                <EmptyFilter text="지금 곧 사야 할 물건은 없어요." />
+                <EmptyFilter
+                  text={emptyText('지금 곧 사야 할 물건은 없어요.')}
+                  onClear={searching ? clearSearch : undefined}
+                />
               ))}
 
             {filter === 'ok' &&
-              (okRows.length > 0 ? (
-                renderCards(okRows)
+              (shownOk.length > 0 ? (
+                renderCards(shownOk)
               ) : (
-                <EmptyFilter text="여유 있는 물건이 없어요. 곧 사야 할 물건을 먼저 챙겨 주세요." />
+                <EmptyFilter
+                  text={emptyText('여유 있는 물건이 없어요. 곧 사야 할 물건을 먼저 챙겨 주세요.')}
+                  onClear={searching ? clearSearch : undefined}
+                />
               ))}
 
             <BulkEntry />
@@ -396,11 +472,21 @@ function SectionTitle({ title, hint }: { title: string; hint: string }) {
   )
 }
 
-function EmptyFilter({ text }: { text: string }) {
+// 거른 결과가 없을 때. 찾는 중이면 [찾기 지우기]도 보여줌
+function EmptyFilter({ text, onClear }: { text: string; onClear?: () => void }) {
   return (
-    <p className="rounded-xl border border-ink/10 bg-white px-5 py-10 text-center text-ink/60">
-      {text}
-    </p>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-ink/10 bg-white px-5 py-10 text-center text-ink/60">
+      <p>{text}</p>
+      {onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="rounded-full border border-ink/15 bg-white px-4 py-2 text-sm text-ink hover:border-ink/30"
+        >
+          찾기 지우기
+        </button>
+      )}
+    </div>
   )
 }
 

@@ -44,7 +44,7 @@
 | `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`). 넓은 화면은 가운데 정렬 + 특징 3열 |
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
-| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
+| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기]. 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜(휴대폰 위아래, 태블릿 `md` 2열, 노트북 `lg` 한 줄 표 `TABLE_COLS`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
