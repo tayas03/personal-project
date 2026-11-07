@@ -60,6 +60,9 @@ flowchart LR
 | `src/app/manifest.ts`, `src/app/layout.tsx` | 홈 화면 앱 정보, 제목, 테마 색 |
 | `src/app/globals.css` | Tailwind 불러오기, 색상 토큰, Pretendard 글꼴 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴 (로고, 넓은 화면의 탭, 계정 메뉴) |
+| `src/utils/ui.ts` | 여러 화면이 같이 쓰는 스타일 (선택된 칩·알약 버튼) |
+| `src/utils/sampleProducts.ts` | 예시 물건 목록, 예시 물건 넣기·지우기 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 (카메라로 찍기, 앨범에서 고르기, 사진 빼기) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘을 보여주는 칸 |
 | `src/utils/productPhoto.ts` | 사진 줄이기, Storage에 올리기·지우기, 보기용 임시 주소 만들기 |
@@ -92,6 +95,7 @@ flowchart LR
 | products | `id`, `user_id` | 물건 번호, 주인 (`user_id` 기본값은 `auth.uid()`) |
 | products | `name`, `category` | 이름, 분류 (생활용품·화장품·영양제·식품·기타) |
 | products | `icon` | 직접 고른 아이콘. 비어 있으면 이름을 보고 자동으로 고른다 |
+| products | `is_sample` | 대시보드의 [예시 물건 넣어보기]로 넣은 예시 물건이면 true, 기본 false. 알림 함수는 false인 물건만 읽는다 |
 | products | `image_path` | Storage에 올린 사진의 경로(`사용자ID/파일이름.jpg`). 비어 있으면 아이콘을 보여준다 |
 | products | `purchase_url` | 구매처 링크 |
 | products | `expected_days` | 처음 등록할 때 입력한 1개 사용 기간(일) |
@@ -192,7 +196,7 @@ flowchart LR
 
 1. Cron이 매일 UTC 0시에 함수를 부른다. 요청에는 `x-cron-secret` 헤더가 들어 있다.
 2. 함수는 헤더가 `CRON_SECRET`과 같은지 확인하고, 다르면 401 `unauthorized`로 끝낸다.
-3. 관리자 권한 키로 모든 물건과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
+3. 관리자 권한 키로 모든 물건(예시 물건 `is_sample = true`는 빼고)과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
 4. 알림 날짜가 지났고, `last_notified_at`이 없거나 알림 날짜보다 이전인 물건만 고른다.
 5. 사용자별로 물건을 모아 메일 한 통을 Resend로 보낸다. 받는 주소는 Supabase Auth에 있는 사용자 이메일이다.
 6. 보낸 물건의 `last_notified_at`을 오늘 날짜로 기록해 같은 메일이 반복되지 않게 한다.

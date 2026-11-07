@@ -54,6 +54,9 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 이메일과 로그아웃을 직접 처리 |
+| `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼은 연한 청록 배경 + 청록 테두리 |
+| `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
 | `src/utils/productPhoto.ts` | 사진 줄이기(긴 쪽 800px JPEG), Storage 올리기·지우기, signed URL 만들기 |
@@ -72,7 +75,7 @@
 
 테이블:
 
-- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
+- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `created_at`
 
 규칙:
@@ -80,6 +83,7 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+- `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 
 물건 사진(Storage):
 
@@ -112,7 +116,7 @@
 - Cron `daily-reminders`: `0 0 * * *`(UTC, 한국 시간 오전 9시)에 POST, 헤더 `x-cron-secret`.
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
-- 알림 대상: 알림 날짜가 지났고 `last_notified_at`이 알림 날짜보다 이전이거나 없는 물건. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
+- 알림 대상: 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 `last_notified_at`이 알림 날짜보다 이전이거나 없는 물건. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
 - Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
 - 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.
 

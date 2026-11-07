@@ -94,6 +94,7 @@ Deno.serve(async (req) => {
     .select(
       'id, user_id, name, purchase_url, expected_days, remind_before_days, snoozed_until, last_notified_at, purchases(purchased_at, quantity)'
     )
+    .eq('is_sample', false) // 대시보드에서 넣은 예시 물건은 알리지 않음
 
   if (error) {
     return Response.json({ error: error.message }, { status: 500 })

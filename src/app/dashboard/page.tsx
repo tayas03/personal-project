@@ -12,15 +12,23 @@ import {
 } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import { getPhotoUrls } from '@/utils/productPhoto'
+import { addSampleProducts, removeSampleProducts } from '@/utils/sampleProducts'
+import { choiceClass } from '@/utils/ui'
 import ProductThumb from '@/components/ProductThumb'
+import TopNav from '@/components/TopNav'
 
 type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
+// 대시보드에서만 쓰는 칸(is_sample)을 더한 물건 타입
+type DashboardProduct = ProductWithPurchases & { is_sample: boolean }
+
 type ProductRow = {
-  product: ProductWithPurchases
+  product: DashboardProduct
   schedule: Schedule
   photoUrl: string | null
 }
+
+type Filter = 'all' | 'due' | 'ok'
 
 const SNOOZE_DAYS = 3
 
@@ -58,11 +66,11 @@ function badgeStyle(schedule: Schedule) {
 export default function DashboardPage() {
   const router = useRouter()
   const [userId, setUserId] = useState<string | null>(null)
-  const [email, setEmail] = useState<string | null>(null)
   const [rows, setRows] = useState<ProductRow[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [sampleBusy, setSampleBusy] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
   const [errorMessage, setErrorMessage] = useState('')
 
   const loadProducts = useCallback(async () => {
@@ -74,12 +82,11 @@ export default function DashboardPage() {
       return
     }
     setUserId(userData.user.id)
-    setEmail(userData.user.email ?? '')
 
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
+        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
       )
 
     if (error) {
@@ -88,7 +95,7 @@ export default function DashboardPage() {
       return
     }
 
-    const products = (data ?? []) as ProductWithPurchases[]
+    const products = (data ?? []) as DashboardProduct[]
 
     // 사진이 있는 물건만 보기용 임시 주소를 한 번에 받아옴. 실패하면 아이콘이 보인다
     const photoUrls = await getPhotoUrls(
@@ -164,10 +171,28 @@ export default function DashboardPage() {
     setBusyId(null)
   }
 
-  const handleLogout = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.replace('/login')
+  // [예시 물건 넣어보기]
+  const handleAddSamples = async () => {
+    if (!userId) return
+    setSampleBusy(true)
+    setErrorMessage('')
+    const message = await addSampleProducts(createClient(), userId)
+    if (message) setErrorMessage(`예시 물건을 넣지 못했어요: ${message}`)
+    setFilter('all')
+    await loadProducts()
+    setSampleBusy(false)
+  }
+
+  // [예시 물건 지우기]
+  const handleRemoveSamples = async () => {
+    if (!userId) return
+    if (!confirm('예시 물건을 모두 지울까요? 직접 등록한 물건은 그대로 남아요.')) return
+    setSampleBusy(true)
+    setErrorMessage('')
+    const message = await removeSampleProducts(createClient(), userId)
+    if (message) setErrorMessage(`예시 물건을 지우지 못했어요: ${message}`)
+    await loadProducts()
+    setSampleBusy(false)
   }
 
   if (loading) {
@@ -180,6 +205,7 @@ export default function DashboardPage() {
 
   const dueRows = rows.filter((r) => r.schedule.isDue)
   const okRows = rows.filter((r) => !r.schedule.isDue)
+  const sampleCount = rows.filter((r) => r.product.is_sample).length
 
   const headline =
     dueRows.length > 0
@@ -188,37 +214,35 @@ export default function DashboardPage() {
         ? '지금은 모두 넉넉해요'
         : '첫 물건을 등록해 볼까요?'
 
+  const filters: { key: Filter; label: string; count: number }[] = [
+    { key: 'all', label: '전체', count: rows.length },
+    { key: 'due', label: '곧 사야 해요', count: dueRows.length },
+    { key: 'ok', label: '여유 있어요', count: okRows.length },
+  ]
+
+  const renderCards = (list: ProductRow[]) => (
+    <div className="grid gap-3 md:grid-cols-2">
+      {list.map((row) => (
+        <ProductCard
+          key={row.product.id}
+          row={row}
+          busy={busyId === row.product.id}
+          onBought={handleBought}
+          onSnooze={handleSnooze}
+        />
+      ))}
+    </div>
+  )
+
   return (
-    <div className="min-h-screen pb-28">
+    <div className="min-h-screen pb-28 md:pb-16">
       {/* 청록색 헤더 */}
       <header className="bg-tide text-white">
-        <div className="mx-auto flex max-w-xl items-center justify-between px-5 pt-6">
-          <span className="text-xl font-bold tracking-tight">RefillMe</span>
-          <div className="relative">
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="메뉴 열기"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-2xl leading-none hover:bg-white/15"
-            >
-              ⋯
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 top-12 z-20 w-56 rounded-xl bg-white p-2 text-ink shadow-lg">
-                <p className="truncate px-3 py-2 text-sm text-ink/60">{email}</p>
-                <button
-                  onClick={handleLogout}
-                  className="w-full rounded-lg px-3 py-2 text-left hover:bg-mist"
-                >
-                  로그아웃
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <TopNav current="dashboard" />
 
-        <div className="mx-auto max-w-xl px-5 pb-3 pt-6">
-          <p className="text-2xl font-bold leading-snug">{headline}</p>
-          <p className="mt-1 text-white/80">
+        <div className="mx-auto max-w-xl px-5 pb-3 pt-6 md:max-w-5xl md:pt-12 md:text-center">
+          <h1 className="text-2xl font-bold leading-snug md:text-3xl">{headline}</h1>
+          <p className="mt-1 text-white/80 md:mt-2">
             {rows.length > 0
               ? `관리 중인 물건 ${rows.length}개`
               : '자주 사는 생필품을 등록하면 떨어지기 전에 알려드려요'}
@@ -239,68 +263,147 @@ export default function DashboardPage() {
         />
       </svg>
 
-      <main className="mx-auto flex max-w-xl flex-col gap-8 px-5">
+      <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 md:max-w-5xl">
         {errorMessage && (
-          <p className="rounded-xl bg-out/10 px-4 py-3 text-out">{errorMessage}</p>
+          <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-sm text-out">
+            {errorMessage}
+          </p>
         )}
 
         {rows.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-white px-6 py-12 text-center">
-            <span className="text-5xl" aria-hidden="true">🧺</span>
-            <p className="font-semibold">아직 등록한 물건이 없어요</p>
-            <p className="text-sm text-ink/60">
-              휴지, 샴푸처럼 자주 사는 물건부터 등록해 보세요.
-            </p>
-            <Link
-              href="/products/new"
-              className="mt-2 rounded-full bg-ink px-5 py-2.5 font-medium text-white"
-            >
-              첫 물건 등록하기
-            </Link>
-          </div>
+          <EmptyState busy={sampleBusy} onAddSamples={handleAddSamples} />
         ) : (
           <>
-            {dueRows.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-bold">곧 사야 해요</h2>
-                {dueRows.map((row) => (
-                  <ProductCard
-                    key={row.product.id}
-                    row={row}
-                    busy={busyId === row.product.id}
-                    onBought={handleBought}
-                    onSnooze={handleSnooze}
-                  />
-                ))}
-              </section>
+            {/* 알약 모양 전환 버튼 */}
+            <div
+              role="group"
+              aria-label="물건 보기"
+              className="flex rounded-full border border-ink/10 bg-white p-1 md:self-center"
+            >
+              {filters.map((f) => (
+                <button
+                  key={f.key}
+                  aria-pressed={filter === f.key}
+                  onClick={() => setFilter(f.key)}
+                  className={`flex-auto whitespace-nowrap rounded-full px-2 py-2 text-sm md:flex-none md:px-5 ${
+                    filter === f.key
+                      ? choiceClass(true)
+                      : 'border border-transparent text-ink/60 hover:text-ink'
+                  }`}
+                >
+                  {f.label}
+                  <span className="ml-1 text-ink/50">{f.count}</span>
+                </button>
+              ))}
+            </div>
+
+            {sampleCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-tide/30 bg-tide/5 px-4 py-3 text-sm">
+                <span>
+                  예시 물건 {sampleCount}개가 들어 있어요.{' '}
+                  <span className="text-ink/60">둘러본 뒤 지워 주세요.</span>
+                </span>
+                <button
+                  onClick={handleRemoveSamples}
+                  disabled={sampleBusy}
+                  className="font-semibold text-tide underline-offset-4 hover:underline disabled:opacity-50"
+                >
+                  {sampleBusy ? '지우는 중...' : '예시 물건 지우기'}
+                </button>
+              </div>
             )}
 
-            {okRows.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-bold">여유 있어요</h2>
-                {okRows.map((row) => (
-                  <ProductCard
-                    key={row.product.id}
-                    row={row}
-                    busy={busyId === row.product.id}
-                    onBought={handleBought}
-                    onSnooze={handleSnooze}
-                  />
-                ))}
-              </section>
+            {filter === 'all' && (
+              <>
+                {dueRows.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <SectionTitle title="곧 사야 해요" hint="알림 날짜가 된 물건" />
+                    {renderCards(dueRows)}
+                  </section>
+                )}
+                {okRows.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <SectionTitle title="여유 있어요" hint="아직 넉넉한 물건" />
+                    {renderCards(okRows)}
+                  </section>
+                )}
+              </>
             )}
+
+            {filter === 'due' &&
+              (dueRows.length > 0 ? (
+                renderCards(dueRows)
+              ) : (
+                <EmptyFilter text="지금 곧 사야 할 물건은 없어요." />
+              ))}
+
+            {filter === 'ok' &&
+              (okRows.length > 0 ? (
+                renderCards(okRows)
+              ) : (
+                <EmptyFilter text="여유 있는 물건이 없어요. 곧 사야 할 물건을 먼저 챙겨 주세요." />
+              ))}
           </>
         )}
       </main>
 
-      {/* 오른쪽 아래 등록 버튼 */}
+      {/* 오른쪽 아래 등록 버튼 (휴대폰에서만, 넓은 화면은 위쪽 메뉴의 [물건 등록]) */}
       <Link
         href="/products/new"
         aria-label="물건 등록"
-        className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-5 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-3xl text-white shadow-lg hover:bg-tide"
+        className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-5 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-3xl text-white shadow-lg hover:bg-tide md:hidden"
       >
         +
       </Link>
+    </div>
+  )
+}
+
+// 섹션 제목 + 옆에 회색 짧은 설명
+function SectionTitle({ title, hint }: { title: string; hint: string }) {
+  return (
+    <h2 className="flex items-baseline gap-2">
+      <span className="text-lg font-bold">{title}</span>
+      <span className="text-sm text-ink/50">{hint}</span>
+    </h2>
+  )
+}
+
+function EmptyFilter({ text }: { text: string }) {
+  return (
+    <p className="rounded-xl border border-ink/10 bg-white px-5 py-10 text-center text-ink/60">
+      {text}
+    </p>
+  )
+}
+
+// 물건이 하나도 없을 때
+function EmptyState({ busy, onAddSamples }: { busy: boolean; onAddSamples: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-ink/10 bg-white px-6 py-12 text-center md:mx-auto md:w-full md:max-w-xl">
+      <span className="text-5xl" aria-hidden="true">🧺</span>
+      <p className="text-lg font-bold">아직 등록한 물건이 없어요</p>
+      <p className="text-sm text-ink/60">휴지, 샴푸처럼 자주 사는 물건부터 등록해 보세요.</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        <Link
+          href="/products/new"
+          className="rounded-full bg-ink px-5 py-2.5 font-medium text-white"
+        >
+          첫 물건 등록하기
+        </Link>
+        <button
+          onClick={onAddSamples}
+          disabled={busy}
+          className="rounded-full border border-tide px-5 py-2.5 font-medium text-tide hover:bg-tide/10 disabled:opacity-50"
+        >
+          {busy ? '넣는 중...' : '예시 물건 넣어보기'}
+        </button>
+      </div>
+      <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-ink/60">
+        <span>✓ 다음 구매일 예측</span>
+        <span>✓ 떨어지기 전 메일 알림</span>
+        <span>✓ 구매처 바로 열기</span>
+      </p>
     </div>
   )
 }
@@ -326,13 +429,15 @@ function ProductCard({
 
   return (
     <article
-      className={`rounded-2xl bg-white p-4 ${schedule.isDue ? 'ring-2 ring-soon/60' : ''}`}
+      className={`flex flex-col rounded-xl border bg-white p-4 ${
+        schedule.isDue ? 'border-soon' : 'border-ink/10'
+      }`}
     >
       <div className="flex items-center gap-3">
         <ProductThumb
           photoUrl={photoUrl}
           emoji={product.icon ?? getProductEmoji(product.name, product.category)}
-          className="h-12 w-12 rounded-xl bg-mist text-2xl"
+          className="h-12 w-12 rounded-lg bg-mist text-2xl"
         />
         <div className="min-w-0 flex-1">
           <Link
@@ -341,7 +446,12 @@ function ProductCard({
           >
             {product.name}
           </Link>
-          <p className="text-sm text-ink/50">{product.category}</p>
+          <p className="flex items-center gap-1.5 text-sm text-ink/60">
+            {product.category}
+            {product.is_sample && (
+              <span className="rounded border border-ink/15 px-1.5 text-xs text-ink/60">예시</span>
+            )}
+          </p>
         </div>
         <span
           className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${badgeStyle(schedule)}`}
@@ -352,7 +462,7 @@ function ProductCard({
 
       {/* 남은 양 게이지 */}
       <div className="mt-4">
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-mist">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-mist">
           <div
             className={`h-full rounded-full ${levelColor(schedule)}`}
             style={{ width: `${Math.max(percent, 4)}%` }}
@@ -360,17 +470,18 @@ function ProductCard({
         </div>
         <div className="mt-2 flex items-baseline justify-between gap-2 text-sm">
           <span className="font-medium">{remainingText(schedule.daysLeft)}</span>
-          <span className="shrink-0 text-ink/50">
+          <span className="shrink-0 text-ink/60">
             {formatMonthDay(schedule.nextPurchaseDate)}쯤 다시 사기
           </span>
         </div>
-        <p className="mt-1 text-xs text-ink/40">
+        <p className="mt-1 text-sm text-ink/50">
           1개를 약 {schedule.cycleDays}일 동안 써요{' '}
           {schedule.cycleLearned ? '(구매 기록 기준)' : '(처음 입력한 값 기준)'}
         </p>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      {/* 넓은 화면 2열에서 카드 높이가 달라도 버튼 줄이 아래에 맞춰지도록 mt-auto */}
+      <div className="mt-auto flex flex-wrap gap-2 pt-4">
         <button
           onClick={() => onBought(product)}
           disabled={busy}
@@ -382,7 +493,7 @@ function ProductCard({
           <button
             onClick={() => onSnooze(product)}
             disabled={busy}
-            className="rounded-full border border-ink/15 bg-white px-4 py-2 text-sm disabled:opacity-50"
+            className="rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30 disabled:opacity-50"
           >
             아직 남았어요
           </button>
@@ -392,7 +503,7 @@ function ProductCard({
             href={product.purchase_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-full bg-mist px-4 py-2 text-sm"
+            className="rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30"
           >
             🛒 구매처 열기
           </a>
