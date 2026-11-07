@@ -14,6 +14,18 @@ export const SAMPLE_PRODUCTS = [
   { name: '샴푸', category: '생활용품', expectedDays: 45, boughtDaysAgo: 10 }, // D-35, 여유 있어요
 ]
 
+export const REMOVE_SAMPLES_CONFIRM = '예시 물건을 모두 지울까요? 직접 등록한 물건은 그대로 남아요.'
+
+// 예시 물건이 몇 개 있는지 (계정 메뉴에서 [넣어보기]/[지우기] 중 무엇을 보여줄지 정할 때 사용)
+export async function countSampleProducts(supabase: SupabaseClient, userId: string) {
+  const { count, error } = await supabase
+    .from('products')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('is_sample', true)
+  return error ? null : (count ?? 0)
+}
+
 // 예시 물건과 첫 구매 기록 넣기. 실패하면 오류 문구를 돌려준다.
 export async function addSampleProducts(supabase: SupabaseClient, userId: string) {
   const { data: products, error } = await supabase

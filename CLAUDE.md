@@ -54,7 +54,7 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
-| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 이메일과 로그아웃을 직접 처리 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 계정 메뉴(이메일, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
 | `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼은 연한 청록 배경 + 청록 테두리 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |

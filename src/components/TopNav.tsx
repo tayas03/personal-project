@@ -4,10 +4,17 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
+import {
+  addSampleProducts,
+  countSampleProducts,
+  removeSampleProducts,
+  REMOVE_SAMPLES_CONFIRM,
+} from '@/utils/sampleProducts'
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
 // - 넓은 화면(md 이상): 로고 + 탭(대시보드, 물건 등록, 선택된 탭 밑줄) + [내 계정]
+// 계정 메뉴: 이메일, [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
 type NavKey = 'dashboard' | 'new'
 
@@ -16,16 +23,39 @@ const TABS: { key: NavKey; href: string; label: string }[] = [
   { key: 'new', href: '/products/new', label: '물건 등록' },
 ]
 
-export default function TopNav({ current }: { current: NavKey | null }) {
+export default function TopNav({
+  current,
+  onSamplesChange,
+}: {
+  current: NavKey | null
+  // 예시 물건을 넣거나 지운 뒤 할 일 (대시보드는 목록 새로고침). 없으면 대시보드로 이동
+  onSamplesChange?: () => void
+}) {
   const router = useRouter()
+  const [userId, setUserId] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  // 예시 물건 개수: 'loading' = 확인 중, 'error' = 확인 실패
+  const [sampleCount, setSampleCount] = useState<number | 'loading' | 'error'>('loading')
+  const [sampleBusy, setSampleBusy] = useState(false)
 
   useEffect(() => {
     createClient()
       .auth.getUser()
-      .then(({ data }) => setEmail(data.user?.email ?? ''))
+      .then(({ data }) => {
+        setUserId(data.user?.id ?? null)
+        setEmail(data.user?.email ?? '')
+      })
   }, [])
+
+  // 메뉴를 열 때마다 예시 물건이 있는지 확인
+  useEffect(() => {
+    if (!menuOpen || !userId) return
+    setSampleCount('loading')
+    countSampleProducts(createClient(), userId).then((count) =>
+      setSampleCount(count === null ? 'error' : count)
+    )
+  }, [menuOpen, userId])
 
   // Esc 키로 메뉴 닫기
   useEffect(() => {
@@ -37,9 +67,37 @@ export default function TopNav({ current }: { current: NavKey | null }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [menuOpen])
 
+  const handleSamples = async () => {
+    if (!userId || typeof sampleCount !== 'number') return
+    const removing = sampleCount > 0
+    if (removing && !confirm(REMOVE_SAMPLES_CONFIRM)) return
+
+    setSampleBusy(true)
+    const supabase = createClient()
+    const message = removing
+      ? await removeSampleProducts(supabase, userId)
+      : await addSampleProducts(supabase, userId)
+    setSampleBusy(false)
+    setMenuOpen(false)
+
+    if (message) {
+      alert(`예시 물건을 ${removing ? '지우지' : '넣지'} 못했어요: ${message}`)
+    }
+    if (onSamplesChange) onSamplesChange()
+    else router.push('/dashboard')
+  }
+
   const handleLogout = async () => {
     await createClient().auth.signOut()
     router.replace('/login')
+  }
+
+  // 예시 물건 메뉴 글자: 있으면 [지우기], 없으면 [넣어보기]
+  const getSampleLabel = () => {
+    if (sampleCount === 'loading') return '예시 물건 확인 중...'
+    if (sampleCount === 'error') return '예시 물건을 확인하지 못했어요'
+    if (sampleCount > 0) return sampleBusy ? '지우는 중...' : `예시 물건 지우기 (${sampleCount}개)`
+    return sampleBusy ? '넣는 중...' : '예시 물건 넣어보기'
   }
 
   return (
@@ -92,6 +150,14 @@ export default function TopNav({ current }: { current: NavKey | null }) {
               />
               <div className="absolute right-0 top-12 z-20 w-60 rounded-lg border border-ink/10 bg-white p-1.5 text-ink shadow-lg">
                 <p className="truncate px-3 py-2 text-sm text-ink/60">{email}</p>
+                <div className="my-1 border-t border-ink/10" />
+                <button
+                  onClick={handleSamples}
+                  disabled={typeof sampleCount !== 'number' || sampleBusy}
+                  className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-mist disabled:text-ink/50 disabled:hover:bg-transparent"
+                >
+                  {getSampleLabel()}
+                </button>
                 <button
                   onClick={handleLogout}
                   className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-mist"

@@ -12,7 +12,11 @@ import {
 } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import { getPhotoUrls } from '@/utils/productPhoto'
-import { addSampleProducts, removeSampleProducts } from '@/utils/sampleProducts'
+import {
+  addSampleProducts,
+  removeSampleProducts,
+  REMOVE_SAMPLES_CONFIRM,
+} from '@/utils/sampleProducts'
 import { choiceClass } from '@/utils/ui'
 import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
@@ -186,7 +190,7 @@ export default function DashboardPage() {
   // [예시 물건 지우기]
   const handleRemoveSamples = async () => {
     if (!userId) return
-    if (!confirm('예시 물건을 모두 지울까요? 직접 등록한 물건은 그대로 남아요.')) return
+    if (!confirm(REMOVE_SAMPLES_CONFIRM)) return
     setSampleBusy(true)
     setErrorMessage('')
     const message = await removeSampleProducts(createClient(), userId)
@@ -238,7 +242,13 @@ export default function DashboardPage() {
     <div className="min-h-screen pb-28 md:pb-16">
       {/* 청록색 헤더 */}
       <header className="bg-tide text-white">
-        <TopNav current="dashboard" />
+        <TopNav
+          current="dashboard"
+          onSamplesChange={() => {
+            setFilter('all')
+            loadProducts()
+          }}
+        />
 
         <div className="mx-auto max-w-xl px-5 pb-3 pt-6 md:max-w-5xl md:pt-12 md:text-center">
           <h1 className="text-2xl font-bold leading-snug md:text-3xl">{headline}</h1>
