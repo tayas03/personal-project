@@ -1,0 +1,403 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/utils/supabase'
+import { CATEGORIES } from '@/utils/categories'
+import { QUICK_PRODUCTS } from '@/utils/quickProducts'
+import { getProductEmoji } from '@/utils/productEmoji'
+import { getTodayString } from '@/utils/restock'
+import { registerProducts } from '@/utils/registerProducts'
+import { cardClass, choiceClass, inputClass } from '@/utils/ui'
+import FieldLabel from '@/components/FieldLabel'
+import TopNav from '@/components/TopNav'
+import Wave from '@/components/Wave'
+
+// 여러 개 한 번에 등록
+// - 품목을 여러 줄로 넣고, 체크한 줄만 데이터베이스 함수 register_products 한 번으로 저장한다.
+// - 하나라도 실패하면 아무것도 저장되지 않는다.
+
+type Row = {
+  key: number // 화면에서 줄을 구분하는 번호 (저장하지 않음)
+  checked: boolean
+  name: string
+  category: string
+  expectedDays: number
+  quantity: number
+  purchasedAt: string
+}
+
+const MAX_ROWS = 50 // 데이터베이스 함수의 한 번 저장 한도와 같음
+
+// 넓은 화면에서 한 줄의 칸 배치: 체크 | 아이콘 | 이름 | 분류 | 사용 기간 | 개수 | 산 날짜 | 삭제
+const ROW_GRID =
+  'md:grid md:grid-cols-[auto_2.5rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_9.5rem_auto] md:items-center md:gap-3'
+
+// 저장 전 줄 확인. 문제가 있으면 안내 문구, 없으면 null
+function rowProblem(row: Row) {
+  if (!row.name.trim()) return '이름을 입력해 주세요.'
+  if (!Number.isInteger(row.expectedDays) || row.expectedDays < 1)
+    return '사용 기간은 1일 이상이어야 해요.'
+  if (!Number.isInteger(row.quantity) || row.quantity < 1) return '개수는 1 이상이어야 해요.'
+  if (!row.purchasedAt) return '산 날짜를 골라 주세요.'
+  return null
+}
+
+export default function BulkRegisterPage() {
+  const router = useRouter()
+  const nextKey = useRef(0)
+  const [rows, setRows] = useState<Row[]>([])
+  const [picked, setPicked] = useState<string[]>([]) // 고른 "자주 사는 물건" 칩 이름
+  const [saving, setSaving] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [errorKey, setErrorKey] = useState<number | null>(null) // 문제가 있는 줄
+
+  const makeRow = (fields: Partial<Row> = {}): Row => ({
+    key: nextKey.current++,
+    checked: true,
+    name: '',
+    category: CATEGORIES[0].name,
+    expectedDays: 30,
+    quantity: 1,
+    purchasedAt: getTodayString(),
+    ...fields,
+  })
+
+  const addRows = (newRows: Row[]) => {
+    setErrorMessage('')
+    setErrorKey(null)
+    setRows((prev) => [...prev, ...newRows.slice(0, MAX_ROWS - prev.length)])
+  }
+
+  const togglePicked = (name: string) =>
+    setPicked((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]))
+
+  const addPicked = () => {
+    addRows(
+      QUICK_PRODUCTS.filter((q) => picked.includes(q.name)).map((q) =>
+        makeRow({ name: q.name, category: q.category, expectedDays: q.days })
+      )
+    )
+    setPicked([])
+  }
+
+  const updateRow = (key: number, fields: Partial<Row>) => {
+    if (key === errorKey) {
+      setErrorKey(null)
+      setErrorMessage('')
+    }
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...fields } : r)))
+  }
+
+  const removeRow = (key: number) => setRows((prev) => prev.filter((r) => r.key !== key))
+
+  const checkedRows = rows.filter((r) => r.checked)
+  const allChecked = rows.length > 0 && checkedRows.length === rows.length
+
+  const toggleAll = () => setRows((prev) => prev.map((r) => ({ ...r, checked: !allChecked })))
+
+  const handleSave = async () => {
+    setErrorMessage('')
+    setErrorKey(null)
+
+    if (checkedRows.length === 0) {
+      setErrorMessage('저장할 줄을 체크해 주세요.')
+      return
+    }
+    for (const row of checkedRows) {
+      const problem = rowProblem(row)
+      if (problem) {
+        setErrorMessage(`${rows.indexOf(row) + 1}번째 줄: ${problem}`)
+        setErrorKey(row.key)
+        return
+      }
+    }
+
+    setSaving(true)
+    const supabase = createClient()
+
+    const { data: userData } = await supabase.auth.getUser()
+    if (!userData.user) {
+      setErrorMessage('로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.')
+      setSaving(false)
+      return
+    }
+
+    const { ids, error } = await registerProducts(
+      supabase,
+      checkedRows.map((r) => ({
+        name: r.name.trim(),
+        category: r.category,
+        expected_days: r.expectedDays,
+        quantity: r.quantity,
+        purchased_at: r.purchasedAt,
+      }))
+    )
+
+    if (error) {
+      setErrorMessage(
+        `저장하지 못했어요. 아무것도 저장되지 않았으니 다시 시도해 주세요. (${error.message})`
+      )
+      setSaving(false)
+      return
+    }
+
+    // 대시보드에서 "N개를 저장했어요"를 보여줌
+    router.push(`/dashboard?saved=${ids.length}`)
+  }
+
+  return (
+    <div className="min-h-screen pb-32">
+      {/* 휴대폰: [←] 제목 */}
+      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6 md:hidden">
+        <Link
+          href="/products/new"
+          aria-label="물건 등록으로 돌아가기"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white text-lg"
+        >
+          ←
+        </Link>
+        <h1 className="text-xl font-bold">여러 개 한 번에 등록</h1>
+      </header>
+
+      {/* 넓은 화면: 청록 헤더 + 위쪽 메뉴 + 가운데 제목 */}
+      <div className="hidden md:block">
+        <header className="bg-tide text-white">
+          <TopNav current="new" />
+          <div className="mx-auto max-w-5xl px-5 pb-3 pt-10 text-center">
+            <h1 className="text-3xl font-bold">여러 개 한 번에 등록</h1>
+            <p className="mt-2 text-white/80">
+              체크한 품목만 한 번에 저장해요. 하나라도 실패하면 아무것도 저장되지 않아요.
+            </p>
+          </div>
+        </header>
+        <Wave />
+      </div>
+
+      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5 md:mt-2 md:max-w-5xl">
+        <p className="text-sm text-ink/60 md:hidden">
+          체크한 품목만 한 번에 저장해요. 하나라도 실패하면 아무것도 저장되지 않아요.
+        </p>
+
+        {/* 자주 사는 물건 여러 개 골라 넣기 */}
+        <section className={`${cardClass} flex flex-col gap-3`}>
+          <FieldLabel label="자주 사는 물건" hint="여러 개 골라 목록에 한꺼번에 넣어요" />
+          <div className="flex flex-wrap gap-2">
+            {QUICK_PRODUCTS.map((q) => {
+              const selected = picked.includes(q.name)
+              return (
+                <button
+                  key={q.name}
+                  type="button"
+                  onClick={() => togglePicked(q.name)}
+                  aria-pressed={selected}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(selected)}`}
+                >
+                  {selected && '✓ '}
+                  {getProductEmoji(q.name, q.category)} {q.name}
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={addPicked}
+            disabled={picked.length === 0 || rows.length >= MAX_ROWS}
+            className="self-start rounded-full bg-ink px-5 py-2 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {picked.length > 0 ? `고른 ${picked.length}개 목록에 넣기` : '목록에 넣기'}
+          </button>
+        </section>
+
+        {/* 품목 목록 */}
+        <section className={`${cardClass} flex flex-col gap-3`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-lg font-bold">품목 {rows.length}개</span>
+              <span className="text-sm text-ink/50">체크한 {checkedRows.length}개를 저장해요</span>
+            </h2>
+            {rows.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  onChange={toggleAll}
+                  className="h-4 w-4 accent-tide"
+                />
+                모두 선택
+              </label>
+            )}
+          </div>
+
+          {rows.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-ink/15 px-4 py-8 text-center text-sm text-ink/60">
+              위에서 칩을 고르거나 [+ 줄 추가]를 눌러 품목을 넣어 주세요.
+            </p>
+          ) : (
+            <>
+              {/* 넓은 화면 열 제목 */}
+              <div
+                className={`hidden border border-transparent px-3 text-sm text-ink/50 ${ROW_GRID}`}
+                aria-hidden="true"
+              >
+                <span className="w-5" />
+                <span />
+                <span>이름</span>
+                <span>분류</span>
+                <span>사용 기간</span>
+                <span>개수</span>
+                <span>산 날짜</span>
+                <span className="w-10" />
+              </div>
+
+              <ul className="flex flex-col gap-2">
+                {rows.map((row, i) => (
+                  <li
+                    key={row.key}
+                    className={`rounded-lg border p-3 ${
+                      row.key === errorKey ? 'border-out' : 'border-ink/10'
+                    } ${row.checked ? '' : 'bg-mist/60'}`}
+                  >
+                    <div className={`flex flex-col gap-3 ${ROW_GRID}`}>
+                      {/* 휴대폰: 체크·아이콘·번호·삭제가 한 줄, 넓은 화면: 각자 칸 */}
+                      <div className="flex items-center gap-3 md:contents">
+                        <input
+                          type="checkbox"
+                          checked={row.checked}
+                          onChange={(e) => updateRow(row.key, { checked: e.target.checked })}
+                          aria-label={`${i + 1}번째 줄 저장하기`}
+                          className="h-5 w-5 accent-tide"
+                        />
+                        <span
+                          className={`flex h-10 w-10 items-center justify-center rounded-lg bg-mist text-xl ${
+                            row.checked ? '' : 'opacity-50'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {getProductEmoji(row.name, row.category)}
+                        </span>
+                        <span className="flex-1 text-sm text-ink/50 md:hidden">{i + 1}번째</span>
+                        <button
+                          type="button"
+                          onClick={() => removeRow(row.key)}
+                          aria-label={`${i + 1}번째 줄 삭제`}
+                          className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out md:order-last"
+                        >
+                          삭제
+                        </button>
+                      </div>
+
+                      <label className="flex flex-col gap-1">
+                        <span className="text-sm text-ink/60 md:sr-only">이름</span>
+                        <input
+                          className={inputClass}
+                          placeholder="예: 휴지 30롤"
+                          value={row.name}
+                          onChange={(e) => updateRow(row.key, { name: e.target.value })}
+                        />
+                      </label>
+
+                      <label className="flex flex-col gap-1">
+                        <span className="text-sm text-ink/60 md:sr-only">분류</span>
+                        <select
+                          className={inputClass}
+                          value={row.category}
+                          onChange={(e) => updateRow(row.key, { category: e.target.value })}
+                        >
+                          {CATEGORIES.map((c) => (
+                            <option key={c.name} value={c.name}>
+                              {c.emoji} {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {/* 휴대폰: 사용 기간과 개수를 나란히, 넓은 화면: 각자 칸 */}
+                      <div className="flex gap-3 md:contents">
+                        <label className="flex flex-1 flex-col gap-1">
+                          <span className="text-sm text-ink/60 md:sr-only">사용 기간 (일)</span>
+                          <span className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              className={`${inputClass} min-w-0`}
+                              value={String(row.expectedDays)}
+                              onChange={(e) =>
+                                updateRow(row.key, { expectedDays: Number(e.target.value) })
+                              }
+                            />
+                            <span className="text-sm text-ink/60">일</span>
+                          </span>
+                        </label>
+                        <label className="flex flex-1 flex-col gap-1">
+                          <span className="text-sm text-ink/60 md:sr-only">개수</span>
+                          <span className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              className={`${inputClass} min-w-0`}
+                              value={String(row.quantity)}
+                              onChange={(e) =>
+                                updateRow(row.key, { quantity: Number(e.target.value) })
+                              }
+                            />
+                            <span className="text-sm text-ink/60">개</span>
+                          </span>
+                        </label>
+                      </div>
+
+                      <label className="flex flex-col gap-1">
+                        <span className="text-sm text-ink/60 md:sr-only">산 날짜</span>
+                        <input
+                          type="date"
+                          className={inputClass}
+                          value={row.purchasedAt}
+                          onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => addRows([makeRow()])}
+            disabled={rows.length >= MAX_ROWS}
+            className="self-start rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30 disabled:opacity-40"
+          >
+            + 줄 추가
+          </button>
+          {rows.length >= MAX_ROWS && (
+            <span className="text-sm text-ink/50">한 번에 {MAX_ROWS}개까지 넣을 수 있어요.</span>
+          )}
+        </section>
+
+        {errorMessage && (
+          <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-sm text-out">
+            {errorMessage}
+          </p>
+        )}
+      </main>
+
+      {/* 아래 고정 저장 버튼: 휴대폰은 꽉 차게, 넓은 화면은 오른쪽 */}
+      <div className="fixed inset-x-0 bottom-0 border-t border-ink/10 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="mx-auto flex max-w-xl items-center justify-end gap-4 md:max-w-5xl">
+          <span className="hidden text-sm text-ink/60 md:inline">
+            체크한 {checkedRows.length}개를 저장해요
+          </span>
+          <button
+            onClick={handleSave}
+            disabled={saving || checkedRows.length === 0}
+            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50 md:w-auto md:px-12 md:py-3"
+          >
+            {saving ? '저장하는 중...' : `${checkedRows.length}개 저장하기`}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

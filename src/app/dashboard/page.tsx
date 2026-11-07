@@ -77,6 +77,7 @@ export default function DashboardPage() {
   const [sampleBusy, setSampleBusy] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [errorMessage, setErrorMessage] = useState('')
+  const [savedCount, setSavedCount] = useState(0) // 여러 개 등록 뒤 "N개를 저장했어요"
 
   const loadProducts = useCallback(async () => {
     const supabase = createClient()
@@ -123,6 +124,15 @@ export default function DashboardPage() {
   useEffect(() => {
     loadProducts()
   }, [loadProducts])
+
+  // 여러 개 등록 화면에서 /dashboard?saved=N 으로 오면 안내를 띄우고, 새로고침해도 다시 안 뜨게 주소를 정리
+  useEffect(() => {
+    const saved = Number(new URLSearchParams(window.location.search).get('saved'))
+    if (saved > 0) {
+      setSavedCount(saved)
+      window.history.replaceState(null, '', '/dashboard')
+    }
+  }, [])
 
   // [샀어요]: 오늘 날짜로 구매 기록 추가
   const handleBought = async (product: ProductWithPurchases) => {
@@ -265,6 +275,19 @@ export default function DashboardPage() {
       <Wave />
 
       <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 md:max-w-5xl">
+        {savedCount > 0 && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-plenty/30 bg-plenty/10 px-4 py-3 text-sm text-plenty">
+            <span>{savedCount}개를 저장했어요.</span>
+            <button
+              onClick={() => setSavedCount(0)}
+              aria-label="안내 닫기"
+              className="rounded-full px-2 text-lg leading-none hover:bg-plenty/15"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {errorMessage && (
           <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-sm text-out">
             {errorMessage}
@@ -344,6 +367,8 @@ export default function DashboardPage() {
               ) : (
                 <EmptyFilter text="여유 있는 물건이 없어요. 곧 사야 할 물건을 먼저 챙겨 주세요." />
               ))}
+
+            <BulkEntry />
           </>
         )}
       </main>
@@ -405,7 +430,26 @@ function EmptyState({ busy, onAddSamples }: { busy: boolean; onAddSamples: () =>
         <span>✓ 떨어지기 전 메일 알림</span>
         <span>✓ 구매처 바로 열기</span>
       </p>
+      <Link
+        href="/products/bulk"
+        className="mt-1 text-sm font-semibold text-tide underline-offset-4 hover:underline"
+      >
+        여러 개 한 번에 등록하기 →
+      </Link>
     </div>
+  )
+}
+
+// 여러 개 한 번에 등록 화면으로 가는 입구
+function BulkEntry() {
+  return (
+    <Link
+      href="/products/bulk"
+      className="rounded-xl border border-dashed border-ink/20 px-4 py-4 text-center text-sm text-ink/60 hover:border-tide hover:bg-tide/5"
+    >
+      물건이 여러 개라면?{' '}
+      <span className="font-semibold text-tide">여러 개 한 번에 등록 →</span>
+    </Link>
   )
 }
 

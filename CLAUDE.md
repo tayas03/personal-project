@@ -44,6 +44,7 @@
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
+| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜, 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
@@ -58,6 +59,9 @@
 | `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
+| `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
+| `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
+| `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
@@ -73,7 +77,7 @@
 
 - `restock.ts`의 `ProductWithPurchases` 타입
 - `dashboard/page.tsx`와 `products/[id]/page.tsx`의 `.select(...)` 문자열
-- 등록·수정 화면의 insert/update 객체
+- 물건 정보 화면의 update 객체, 등록은 `register_products` 함수(SQL 사본과 사용자가 다시 실행할 SQL)와 `registerProducts.ts`의 품목 타입
 
 테이블:
 
@@ -85,6 +89,7 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`을 비운다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 
 물건 사진(Storage):
@@ -163,7 +168,8 @@
 - [x] 물건 사진 직접 올리기(Supabase Storage)
 - [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송)
 - [ ] 아이폰 홈 화면 앱에서 로그인 흐름 점검
-- [ ] 물건 등록을 데이터베이스 함수 하나로 처리해서 중간 실패 완전히 막기. 지금은 구매 기록 저장이 실패하면 물건을 지워 되돌리지만, 되돌리기까지 실패하면 대시보드에 안 보이는 물건이 남을 수 있다. Supabase SQL Editor에서 만들 함수의 SQL은 사용자에게 안내한다
+- [x] 물건 등록을 데이터베이스 함수 하나로 처리해서 중간 실패 완전히 막기 (`register_products`, 등록·여러 개 등록 화면이 사용)
+- [ ] 구매 내역으로 목록 미리 채우기 (베타): 영수증 사진, 주문 내역 캡처, 주문 내역 글자 붙여넣기 → 여러 개 등록 화면 목록 채우기. 사진은 브라우저 안에서만 읽고 서버에 올리지 않는다
 - [x] `refill-me` 폴더 삭제 (안에 있던 빈 `.env.local`과 함께 지움)
 
 쿠팡·네이버쇼핑 주문 내역 자동 가져오기는 공개 API가 없고 페이지를 긁어오는 방식은 약관 문제가 있어 하지 않기로 했다. 쇼핑몰은 사용자가 저장한 상품 링크로만 연결한다.

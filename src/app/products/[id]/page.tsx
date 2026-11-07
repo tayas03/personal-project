@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
+import { CATEGORIES } from '@/utils/categories'
 import { getSchedule } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
@@ -15,14 +16,6 @@ import ProductThumb from '@/components/ProductThumb'
 import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
-
-const CATEGORIES = [
-  { name: '생활용품', emoji: '🏠' },
-  { name: '화장품', emoji: '💄' },
-  { name: '영양제', emoji: '💊' },
-  { name: '식품', emoji: '🍽️' },
-  { name: '기타', emoji: '📦' },
-]
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -51,7 +44,7 @@ export default function ProductDetailPage() {
   const [notFound, setNotFound] = useState(false)
 
   const [name, setName] = useState('')
-  const [category, setCategory] = useState(CATEGORIES[0].name)
+  const [category, setCategory] = useState<string>(CATEGORIES[0].name)
   const [icon, setIcon] = useState<string | null>(null)
   // 사진: 저장된 경로와 보기 주소, 아직 저장 안 한 새 사진, [사진 빼기]를 눌렀는지
   const [imagePath, setImagePath] = useState<string | null>(null)

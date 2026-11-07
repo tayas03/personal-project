@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
+import { CATEGORIES } from '@/utils/categories'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import PhotoPicker from '@/components/PhotoPicker'
@@ -14,16 +15,9 @@ import ProductThumb from '@/components/ProductThumb'
 import { addDays, getTodayString } from '@/utils/restock'
 import { removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
+import { registerProducts } from '@/utils/registerProducts'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
-
-const CATEGORIES = [
-  { name: '생활용품', emoji: '🏠' },
-  { name: '화장품', emoji: '💄' },
-  { name: '영양제', emoji: '💊' },
-  { name: '식품', emoji: '🍽️' },
-  { name: '기타', emoji: '📦' },
-]
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -40,7 +34,7 @@ export default function NewProductPage() {
   const [icon, setIcon] = useState<string | null>(null)
   const [photo, setPhoto] = useState<Blob | null>(null) // 줄여 둔 사진, 등록할 때 올림
   const photoPreviewUrl = useObjectUrl(photo)
-  const [category, setCategory] = useState(CATEGORIES[0].name)
+  const [category, setCategory] = useState<string>(CATEGORIES[0].name)
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [purchasedAt, setPurchasedAt] = useState(getTodayString())
   const [quantity, setQuantity] = useState(1)
@@ -76,6 +70,10 @@ export default function NewProductPage() {
       setErrorMessage('수량은 1 이상이어야 해요.')
       return
     }
+    if (!purchasedAt) {
+      setErrorMessage('산 날짜를 골라 주세요.')
+      return
+    }
     if (expectedDays < 1) {
       setErrorMessage('사용 기간은 1일 이상이어야 해요.')
       return
@@ -108,10 +106,9 @@ export default function NewProductPage() {
       imagePath = path
     }
 
-    const { data: product, error: productError } = await supabase
-      .from('products')
-      .insert({
-        user_id: userId,
+    // 물건과 첫 구매 기록을 데이터베이스 함수 하나로 저장 (하나라도 실패하면 둘 다 저장 안 됨)
+    const { error: saveError } = await registerProducts(supabase, [
+      {
         name: name.trim(),
         category,
         icon,
@@ -119,37 +116,14 @@ export default function NewProductPage() {
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
-      })
-      .select('id')
-      .single()
+        quantity,
+        purchased_at: purchasedAt,
+      },
+    ])
 
-    if (productError || !product) {
+    if (saveError) {
       if (imagePath) await removeProductPhoto(supabase, imagePath) // 쓰이지 않을 사진 정리
-      setErrorMessage(`물건을 저장하지 못했어요: ${productError?.message ?? ''}`)
-      setSaving(false)
-      return
-    }
-
-    const { error: purchaseError } = await supabase.from('purchases').insert({
-      user_id: userId,
-      product_id: product.id,
-      purchased_at: purchasedAt,
-      quantity,
-    })
-
-    if (purchaseError) {
-      // 구매 기록 없이 물건만 남으면 대시보드에 보이지 않으므로, 방금 만든 물건을 지워 되돌림
-      const { error: rollbackError } = await supabase
-        .from('products')
-        .delete()
-        .eq('id', product.id)
-      if (!rollbackError && imagePath) await removeProductPhoto(supabase, imagePath)
-
-      setErrorMessage(
-        rollbackError
-          ? `등록하지 못했어요. 먼저 저장된 물건도 지우지 못했어요. 새로고침한 뒤 다시 시도해 주세요. (${purchaseError.message})`
-          : `등록하지 못했어요. 저장하던 내용은 되돌렸으니 다시 시도해 주세요. (${purchaseError.message})`
-      )
+      setErrorMessage(`등록하지 못했어요. 다시 시도해 주세요. (${saveError.message})`)
       setSaving(false)
       return
     }
@@ -211,7 +185,15 @@ export default function NewProductPage() {
 
         {/* 자주 사는 물건: 휴대폰은 칩, 넓은 화면은 4열 타일 */}
         <section className={`${cardClass} flex flex-col gap-3`}>
-          <FieldLabel label="자주 사는 물건" hint="누르면 아래 칸이 채워져요" />
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <FieldLabel label="자주 사는 물건" hint="누르면 아래 칸이 채워져요" />
+            <Link
+              href="/products/bulk"
+              className="text-sm font-semibold text-tide underline-offset-4 hover:underline"
+            >
+              여러 개 한 번에 등록 →
+            </Link>
+          </div>
           <div className="flex flex-wrap gap-2 md:grid md:grid-cols-4">
             {QUICK_PRODUCTS.map((q) => (
               <button

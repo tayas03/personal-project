@@ -55,6 +55,7 @@ flowchart LR
 | `src/app/auth/callback/route.ts` | Google 로그인 후 세션 저장 |
 | `src/app/dashboard/page.tsx` | 대시보드 |
 | `src/app/products/new/page.tsx` | 물건 등록 |
+| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록, 삭제) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지를 코드로 그려서 만듦 (192, 512, 180px) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | 홈 화면 앱 정보, 제목, 테마 색 |
@@ -64,6 +65,9 @@ flowchart LR
 | `src/utils/ui.ts` | 여러 화면이 같이 쓰는 스타일 (선택된 칩·알약 버튼, 카드, 입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨과 옆의 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
+| `src/utils/categories.ts` | 물건 분류 다섯 가지 |
+| `src/utils/registerProducts.ts` | 데이터베이스 함수 `register_products` 호출 |
+| `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 목록, 예시 물건 넣기·지우기 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 (카메라로 찍기, 앨범에서 고르기, 사진 빼기) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘을 보여주는 칸 |
@@ -111,9 +115,13 @@ flowchart LR
 
 물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다.
 
-물건을 등록할 때는 `products`에 물건을 먼저 넣고, 돌려받은 `id`로 `purchases`에 첫 구매 기록을 넣는다. 저장 전에는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 직접 넣는다.
+물건 등록(한 개, 여러 개 모두)은 데이터베이스 함수 `register_products` 한 번으로 저장한다. 함수는 품목마다 `products`에 물건을 넣고 그 `id`로 `purchases`에 첫 구매 기록을 넣는다. 한 번의 호출이 하나의 트랜잭션이라, 품목 하나라도 실패하면 아무것도 저장되지 않는다. 그래서 구매 기록 없이 물건만 남아 대시보드에 안 보이는 일이 생기지 않는다.
 
-두 번의 저장은 하나로 묶여 있지 않다. 그래서 구매 기록 저장이 실패하면 방금 만든 물건을 지워서 되돌리고, 사용자에게 다시 시도하라고 안내한다. 구매 기록이 없는 물건은 다음 구매일을 계산할 수 없어 대시보드에 보이지 않기 때문이다. 되돌리기까지 실패하면 물건이 남을 수 있으며, 이때는 새로고침한 뒤 다시 시도하라고 안내한다.
+- SQL Editor에서 실행해 만들었고, 사본은 `supabase/sql/register_products.sql`에 있다.
+- `security invoker`라서 부른 사용자의 권한으로 실행되고, 두 테이블의 RLS(본인 데이터만)가 그대로 적용된다. `user_id`는 함수 안에서 `auth.uid()`로 넣는다. 로그인하지 않은 사용자(anon)는 함수를 부를 수 없다.
+- 받는 값은 품목 배열(JSON)이고, 한 번에 50개까지다. 이름이 비었거나 사용 기간·개수·알림 시점이 맞지 않으면 "N번째 품목: ..." 오류를 내고 전부 취소한다.
+- 품목에 `product_id`가 있으면 새 물건 대신 그 물건에 구매 기록을 추가하고 `snoozed_until`을 비운다([샀어요]와 같은 효과). 구매 내역으로 채우기에서 "기존 물건에 샀어요 기록 추가"를 고를 때 쓸 자리다.
+- 등록 화면에서 사진이 있으면 사진을 먼저 올리고 경로를 함께 넘긴다. 함수가 실패하면 올린 사진을 지운다.
 
 ### 물건 사진 (Storage)
 
@@ -229,4 +237,4 @@ Resend 테스트 주소는 Resend 계정과 같은 이메일로만 보낼 수 �
 | 배포 사이트에서 로그인 후 localhost:3000으로 이동 | Supabase Site URL이 기본값이고 배포 주소가 허용 목록에 없었음 | Site URL을 배포 주소로 바꾸고 Redirect URLs에 개발·배포 주소를 모두 등록 |
 | 알림 함수 코드를 저장소에 넣자 TypeScript 검사 실패 (그대로 두면 `npm run build`와 Vercel 배포도 실패) | 웹사이트 검사가 Deno 코드(`Deno`, `npm:` import)를 이해하지 못함 | `tsconfig.json`과 `eslint.config.mjs`에서 `supabase` 폴더 제외 |
 | 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 하지 않음 | `git status -sb`에 `[ahead N]`이 보이면 push |
-| 등록 중 구매 기록 저장이 실패하면 대시보드에 안 보이는 물건이 남음 (코드 점검 중 발견) | 물건과 구매 기록을 따로 저장해서, 두 번째만 실패하면 물건만 남음 | 구매 기록 저장이 실패하면 방금 만든 물건을 지워 되돌리고 다시 시도하라고 안내 |
+| 등록 중 구매 기록 저장이 실패하면 대시보드에 안 보이는 물건이 남음 (코드 점검 중 발견) | 물건과 구매 기록을 따로 저장해서, 두 번째만 실패하면 물건만 남음 | 처음엔 물건을 지워 되돌렸고, 지금은 데이터베이스 함수 `register_products` 하나로 둘을 함께 저장해 중간 실패가 없게 함 |
