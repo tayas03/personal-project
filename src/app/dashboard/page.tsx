@@ -22,6 +22,7 @@ import { CATEGORIES } from '@/utils/categories'
 import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
+import { HeadlineSkeleton, ProductCardSkeleton } from '@/components/LoadingSkeleton'
 
 type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
@@ -217,14 +218,6 @@ export default function DashboardPage() {
     setSampleBusy(false)
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-ink/60">불러오는 중...</p>
-      </div>
-    )
-  }
-
   const dueRows = rows.filter((r) => r.schedule.isDue)
 
   // 찾기·분류 거르기를 적용한 목록 (위쪽 큰 문구는 전체 기준)
@@ -287,12 +280,18 @@ export default function DashboardPage() {
         />
 
         <div className={`mx-auto px-5 pb-3 pt-6 md:pt-12 md:text-center ${wideWidth}`}>
-          <h1 className="text-2xl font-bold leading-snug md:text-3xl">{headline}</h1>
-          <p className="mt-1 text-white/80 md:mt-2">
-            {rows.length > 0
-              ? `관리 중인 물건 ${rows.length}개`
-              : '자주 사는 생필품을 등록하면 떨어지기 전에 알려드려요'}
-          </p>
+          {loading ? (
+            <HeadlineSkeleton />
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold leading-snug md:text-3xl">{headline}</h1>
+              <p className="mt-1 text-white/80 md:mt-2">
+                {rows.length > 0
+                  ? `관리 중인 물건 ${rows.length}개`
+                  : '자주 사는 생필품을 등록하면 떨어지기 전에 알려드려요'}
+              </p>
+            </>
+          )}
         </div>
       </header>
 
@@ -319,7 +318,19 @@ export default function DashboardPage() {
           </p>
         )}
 
-        {rows.length === 0 ? (
+        {loading ? (
+          // 불러오는 동안: 카드 자리 표시 (진짜 카드와 같은 열 배치)
+          <div aria-busy="true">
+            <p className="sr-only" role="status">
+              불러오는 중...
+            </p>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <ProductCardSkeleton key={i} />
+              ))}
+            </div>
+          </div>
+        ) : rows.length === 0 ? (
           <EmptyState busy={sampleBusy} onAddSamples={handleAddSamples} />
         ) : (
           <>

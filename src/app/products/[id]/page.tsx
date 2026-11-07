@@ -12,6 +12,7 @@ import PhotoPicker from '@/components/PhotoPicker'
 import FieldLabel from '@/components/FieldLabel'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
+import { ProductFormSkeleton } from '@/components/LoadingSkeleton'
 import ProductThumb from '@/components/ProductThumb'
 import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
@@ -232,13 +233,7 @@ export default function ProductDetailPage() {
     router.replace('/dashboard')
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-ink/60">불러오는 중...</p>
-      </div>
-    )
-  }
+  if (loading) return <ProductFormSkeleton />
 
   if (notFound) {
     return (

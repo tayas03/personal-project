@@ -60,6 +60,7 @@
 | `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
+| `src/components/LoadingSkeleton.tsx` | 불러오는 동안의 회색 자리 표시. 대시보드 `ProductCardSkeleton`·`HeadlineSkeleton`(헤더·메뉴는 바로 보임), 물건 정보 화면 `ProductFormSkeleton`. 진짜 화면과 같은 배치, `motion-safe:animate-pulse` |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
 | `src/utils/purchaseImport/readImage.ts` | 사진(+고른 부분 `ReadArea`) → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 흐릿한 사진만 대비 높이기, 확신 점수 45 미만 낱말 제외). 깨끗한 캡처는 대비·흑백·키우기 모두 결과가 나빠져서 하지 않음. `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
 | `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. NFKC로 전각 글자 맞춤, '18 개'처럼 띄어 읽힌 숫자+단위는 이름에 붙임(`UNIT_TOKEN`). 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |

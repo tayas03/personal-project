@@ -67,6 +67,7 @@ flowchart LR
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 물건 분류 다섯 가지 |
 | `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
+| `src/components/LoadingSkeleton.tsx` | 대시보드·물건 정보 화면을 불러오는 동안 보여주는 회색 자리 표시 (진짜 화면과 같은 배치) |
 | `src/components/PhotoAreaPicker.tsx` | 고른 사진 위를 끌어서 읽을 부분(네모)을 고른다. 고른 부분 밖은 어둡게 보인다. 너무 작은 네모(그냥 누른 것)는 고르지 않은 것으로 본다 |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자 |
 | `src/utils/registerProducts.ts` | 데이터베이스 함수 `register_products` 호출 |
