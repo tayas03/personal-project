@@ -45,7 +45,7 @@
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
-| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜, 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
+| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜(휴대폰 위아래, 태블릿 `md` 2열, 노트북 `lg` 한 줄 표 `TABLE_COLS`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
@@ -57,7 +57,7 @@
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 계정 메뉴(이메일, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
-| `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
+| `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
@@ -145,7 +145,7 @@
 
 - 색상 토큰(`globals.css`의 `@theme`): `ink`(글자, 주요 버튼), `mist`(배경), `tide`(헤더 청록, 포인트), `plenty`(넉넉함 초록), `soon`(곧 떨어짐 주황), `out`(다 씀 빨강). `bg-tide`, `text-ink`처럼 쓴다.
 - 색은 아낀다: 배경 mist, 글자·주요 버튼 ink, 포인트 tide. 상태 색은 D-day 배지, 게이지, "곧 사야 해요" 카드 테두리, 오류·성공 안내에만 쓴다.
-- 휴대폰 우선. 휴대폰은 모든 화면이 한 줄 배치이고, `md`(768px) 이상에서만 2열·3열로 바꾼다. 본문은 `max-w-xl`, 넓은 화면은 `md:max-w-5xl`.
+- 휴대폰 우선. 휴대폰은 모든 화면이 한 줄 배치이고, `md`(768px) 이상에서만 2열·3열로 바꾼다. 칸이 많은 배치(여러 개 등록의 한 줄 표)는 `md`에서 좁아지니 `lg`(1024px)부터 쓴다. 화면 폭 점검: 360·375·768·1024·1280·1920. 본문은 `max-w-xl`, 넓은 화면은 `md:max-w-5xl`(`ui.ts`의 `pageWidth`). 대시보드만 `wideWidth`(`xl:max-w-6xl`, `2xl:max-w-[90rem]`)로 넓히고 카드 `md` 2열 · `xl` 3열 · `2xl` 4열. `TopNav`는 본문과 같은 폭을 써야 해서 대시보드는 `wide`를 넘긴다.
 - 모든 화면 위쪽은 청록 헤더 + 물결(`Wave`). 넓은 화면은 헤더 안에 `TopNav`(로고, 탭 밑줄, [내 계정]). 등록·정보 화면은 휴대폰에서 [←] 제목 줄 + 청록 미리보기 카드, 넓은 화면에서 헤더 가운데 미리보기.
 - 카드는 `cardClass`(흰 바탕, `border-ink/10`, `rounded-xl`), 입력 칸은 `inputClass`(흰 바탕, 얇은 테두리, `rounded-lg`, 누르면 청록 테두리). 버튼·칩은 `rounded-full`.
 - 선택 상태는 검은색 꽉 찬 스타일 대신 `choiceClass(selected)`(연한 청록 배경 + 청록 테두리, 글자는 ink).

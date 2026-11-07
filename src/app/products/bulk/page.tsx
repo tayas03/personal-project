@@ -44,9 +44,12 @@ type Row = {
 
 const MAX_ROWS = 50 // 데이터베이스 함수의 한 번 저장 한도와 같음
 
-// 넓은 화면에서 한 줄의 칸 배치: 체크 | 아이콘 | 이름 | 분류 | 사용 기간 | 개수 | 산 날짜 | 삭제
-const ROW_GRID =
-  'md:grid md:grid-cols-[auto_2.5rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_9.5rem_auto] md:items-center md:gap-3'
+// 줄 하나의 칸 배치
+// - 휴대폰: 칸이 위아래로 하나씩
+// - 태블릿(md, 768px~): 2열 (이름 | 분류, 사용 기간·개수 | 산 날짜). 8칸을 한 줄에 넣으면 이름 칸이 너무 좁아짐
+// - 노트북(lg, 1024px~): 한 줄에 체크 | 아이콘 | 이름 | 분류 | 사용 기간 | 개수 | 산 날짜 | 삭제
+const TABLE_COLS = 'lg:grid-cols-[auto_2.5rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_9.5rem_auto] lg:items-center lg:gap-3'
+const ROW_GRID = `md:grid md:grid-cols-2 md:gap-3 ${TABLE_COLS}`
 
 // 저장 전 줄 확인. 문제가 있으면 안내 문구, 없으면 null
 function rowProblem(row: Row) {
@@ -292,9 +295,9 @@ export default function BulkRegisterPage() {
             </p>
           ) : (
             <>
-              {/* 넓은 화면 열 제목 */}
+              {/* 노트북(lg, 1024px~) 열 제목 */}
               <div
-                className={`hidden border border-transparent px-3 text-sm text-ink/50 ${ROW_GRID}`}
+                className={`hidden border border-transparent px-3 text-sm text-ink/50 lg:grid ${TABLE_COLS}`}
                 aria-hidden="true"
               >
                 <span className="w-5" />
@@ -316,8 +319,8 @@ export default function BulkRegisterPage() {
                     } ${row.checked ? '' : 'bg-mist/60'}`}
                   >
                     <div className={`flex flex-col gap-3 ${ROW_GRID}`}>
-                      {/* 휴대폰: 체크·아이콘·번호·삭제가 한 줄, 넓은 화면: 각자 칸 */}
-                      <div className="flex items-center gap-3 md:contents">
+                      {/* 휴대폰·태블릿: 체크·아이콘·번호·삭제가 한 줄, 노트북: 각자 칸 */}
+                      <div className="flex items-center gap-3 md:col-span-2 lg:contents">
                         <input
                           type="checkbox"
                           checked={row.checked}
@@ -333,19 +336,19 @@ export default function BulkRegisterPage() {
                         >
                           {getProductEmoji(row.name, row.category)}
                         </span>
-                        <span className="flex-1 text-sm text-ink/50 md:hidden">{i + 1}번째</span>
+                        <span className="flex-1 text-sm text-ink/50 lg:hidden">{i + 1}번째</span>
                         <button
                           type="button"
                           onClick={() => removeRow(row.key)}
                           aria-label={`${i + 1}번째 줄 삭제`}
-                          className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out md:order-last"
+                          className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out lg:order-last"
                         >
                           삭제
                         </button>
                       </div>
 
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 md:sr-only">이름</span>
+                        <span className="text-sm text-ink/60 lg:sr-only">이름</span>
                         <input
                           className={inputClass}
                           placeholder="예: 휴지 30롤"
@@ -356,7 +359,7 @@ export default function BulkRegisterPage() {
                       </label>
 
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 md:sr-only">분류</span>
+                        <span className="text-sm text-ink/60 lg:sr-only">분류</span>
                         <select
                           className={inputClass}
                           value={row.category}
@@ -371,17 +374,17 @@ export default function BulkRegisterPage() {
                         </select>
                       </label>
 
-                      {/* 휴대폰: 사용 기간과 개수를 나란히, 넓은 화면: 각자 칸 */}
-                      <div className="flex gap-3 md:contents">
+                      {/* 휴대폰·태블릿: 사용 기간과 개수를 나란히, 노트북: 각자 칸 */}
+                      <div className="flex gap-3 lg:contents">
                         <label className="flex flex-1 flex-col gap-1">
-                          <span className="text-sm text-ink/60 md:sr-only">사용 기간 (일)</span>
+                          <span className="text-sm text-ink/60 lg:sr-only">사용 기간 (일)</span>
                           <span className="flex items-center gap-1.5">
                             <input
                               type="number"
                               min={1}
                               className={`${inputClass} min-w-0`}
                               value={String(row.expectedDays)}
-                          disabled={row.useExisting}
+                              disabled={row.useExisting}
                               onChange={(e) =>
                                 updateRow(row.key, { expectedDays: Number(e.target.value) })
                               }
@@ -390,7 +393,7 @@ export default function BulkRegisterPage() {
                           </span>
                         </label>
                         <label className="flex flex-1 flex-col gap-1">
-                          <span className="text-sm text-ink/60 md:sr-only">개수</span>
+                          <span className="text-sm text-ink/60 lg:sr-only">개수</span>
                           <span className="flex items-center gap-1.5">
                             <input
                               type="number"
@@ -407,7 +410,7 @@ export default function BulkRegisterPage() {
                       </div>
 
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 md:sr-only">산 날짜</span>
+                        <span className="text-sm text-ink/60 lg:sr-only">산 날짜</span>
                         <input
                           type="date"
                           className={inputClass}
