@@ -12,7 +12,7 @@ const SKIP_WORDS = [
   '주소', '포인트', '적립', '쿠폰', '바코드', '주문', '반품', '교환', '환불', '리뷰', '후기',
   '장바구니', '판매자', '단가', '금액', '상품명', '품명', '현금', '신용', '일시불', '할부', '회원',
   '멤버십', '계산', '감사합니다', 'http', 'www', '거래', '매장', '점포', '고객', '번호',
-  '일시', '구매확정', '문의', '취소', '재구매', '다시담기', '상세', '옵션', '택배', '운송장', '합 계',
+  '일시', '구매확정', '바로구매', '구매하기', '다시구매', '선물하기', '문의', '취소', '재구매', '다시담기', '상세', '옵션', '택배', '운송장', '합 계',
 ]
 
 // 쇼핑몰 배송 꼬리표(이미지 배지를 글자로 읽은 것 포함). 줄에서 먼저 지운다.
@@ -94,7 +94,6 @@ function isQuantityLine(line: string) {
 
 const isNumberToken = (t: string) => /^[\d,.]+(원)?$/.test(t)
 const isPriceToken = (t: string) => /^\d{1,3}(,\d{3})+(원)?$/.test(t) || /^\d{3,}(원)?$/.test(t)
-const letterCount = (s: string) => (s.match(/[가-힣a-zA-Z]/g) ?? []).length
 const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length
 
 // 한 줄을 품목 이름과 개수로 나눈다. 품목이 아니면 name이 ''.
@@ -106,7 +105,15 @@ function parseLine(raw: string) {
     .replace(/\s+/g, ' ')
     .trim()
 
-  const tokens = line.split(' ').filter(Boolean)
+  // 한글이 없고 기호가 절반 이상인 조각은 사진·아이콘을 잘못 읽은 것으로 보고 지움 (예: '|', '©)', '=EP')
+  const tokens = line
+    .split(' ')
+    .filter(Boolean)
+    .filter((t) => {
+      if (hangulCount(t) > 0) return true
+      const symbols = (t.match(/[^0-9a-zA-Z가-힣%.,]/g) ?? []).length
+      return symbols * 2 < t.length
+    })
   // 한글 이름 앞의 군더더기 조각을 지움. 뒤에 한글이 남아 있을 때만 지운다.
   // - 번호: '001', '1.', '2'
   // - 기호: '*', '#', 'P' 같은 면세·행사 표시
@@ -166,8 +173,9 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
 
     const { name, quantity } = parseLine(raw)
 
-    // 이름이 없거나 너무 짧으면, 개수 줄인지 확인 (예: '15,900 원 1 개')
-    if (letterCount(name) < 2 || (hangulCount(name) < 2 && letterCount(name) < 4)) {
+    // 한글이 2글자 미만이면 품목으로 보지 않음 (가격 줄, 사진 속 영문 'PEPSI' 등)
+    // 대신 개수 줄인지 확인 (예: '15,900 원 1 개')
+    if (hangulCount(name) < 2) {
       const q = isQuantityLine(raw) ? findQuantity(raw) : null
       if (q && items.length > 0) items[items.length - 1].quantity = q
       continue

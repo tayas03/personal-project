@@ -16,6 +16,7 @@ import Wave from '@/components/Wave'
 import PurchaseImport from '@/components/PurchaseImport'
 import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
 import {
+  correctName,
   findSimilarProduct,
   guessProduct,
   type ExistingProduct,
@@ -96,11 +97,13 @@ export default function BulkRegisterPage() {
   // 구매 내역에서 읽은 품목을 줄로 넣음. 분류·사용 기간은 이름으로 짐작하고, 비슷한 기존 물건이 있으면 연결
   const handleParsed = (result: ParsedPurchase) => {
     const room = MAX_ROWS - rows.length
+    const existingNames = existing.map((p) => p.name)
     const newRows = result.items.slice(0, room).map((item) => {
-      const guess = guessProduct(item.name)
-      const match = findSimilarProduct(item.name, existing)
+      const name = correctName(item.name, existingNames) // 띄어쓰기·비슷한 글자 오타 고치기
+      const guess = guessProduct(name)
+      const match = findSimilarProduct(name, existing)
       return makeRow({
-        name: item.name,
+        name,
         quantity: item.quantity,
         category: guess.category,
         expectedDays: guess.days,

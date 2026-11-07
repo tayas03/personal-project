@@ -37,6 +37,27 @@ async function prepareImage(file: File) {
   }
 }
 
+// 글자 인식이 낱말마다 주는 확신 점수(0~100)가 이보다 낮으면 뺀다.
+// 상품 사진 속 글자(예: 캔에 적힌 PEPSI), 아이콘, 배지를 잘못 읽은 조각은 대부분 점수가 낮다.
+const MIN_WORD_CONFIDENCE = 45
+
+type Blocks = { paragraphs: { lines: { words: { text: string; confidence: number }[] }[] }[] }[]
+
+// 확신 점수가 낮은 낱말을 빼고 줄 단위 글자로 다시 만든다. 결과가 없으면 null.
+function textWithoutUnsureWords(blocks: Blocks | null) {
+  if (!blocks) return null
+  const lines: string[] = []
+  for (const block of blocks) {
+    for (const paragraph of block.paragraphs) {
+      for (const line of paragraph.lines) {
+        const words = line.words.filter((w) => w.confidence >= MIN_WORD_CONFIDENCE).map((w) => w.text)
+        if (words.length > 0) lines.push(words.join(' '))
+      }
+    }
+  }
+  return lines.length > 0 ? lines.join('\n') : null
+}
+
 export async function readImageText(file: File, onProgress?: (p: ReadProgress) => void) {
   const image = await prepareImage(file)
 
@@ -53,8 +74,8 @@ export async function readImageText(file: File, onProgress?: (p: ReadProgress) =
   })
 
   try {
-    const { data } = await worker.recognize(image)
-    return data.text
+    const { data } = await worker.recognize(image, {}, { text: true, blocks: true })
+    return textWithoutUnsureWords(data.blocks) ?? data.text
   } finally {
     await worker.terminate()
   }

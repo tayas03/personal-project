@@ -32,6 +32,7 @@ const RULES: { words: string[]; category: string; days: number }[] = [
   { words: ['바디로션'], category: '화장품', days: 60 },
   { words: ['로션', '에멀전'], category: '화장품', days: 60 },
   { words: ['토너', '스킨'], category: '화장품', days: 60 },
+  { words: ['세럼', '앰플', '에센스'], category: '화장품', days: 60 },
   { words: ['비타민'], category: '영양제', days: 30 },
   { words: ['유산균'], category: '영양제', days: 30 },
   { words: ['오메가'], category: '영양제', days: 30 },
@@ -40,6 +41,7 @@ const RULES: { words: string[]; category: string; days: number }[] = [
   { words: ['영양제'], category: '영양제', days: 30 },
   { words: ['생수', '샘물', '삼다수', '백산수', '아이시스', '에비앙', '평창수', '탐사수'], category: '식품', days: 14 },
   { words: ['탄산수'], category: '식품', days: 14 },
+  { words: ['콜라', '사이다', '펩시', '탄산음료', '제로슈거'], category: '식품', days: 14 },
   { words: ['우유'], category: '식품', days: 7 },
   { words: ['계란', '달걀'], category: '식품', days: 14 },
   { words: ['라면'], category: '식품', days: 14 },
@@ -112,4 +114,74 @@ export function findSimilarProduct(name: string, products: ExistingProduct[]) {
     if (score >= 0.5 && (!best || score > best.score)) best = { product, score }
   }
   return best?.product ?? null
+}
+
+// ── 글자 인식 오타 고치기 ──────────────────────────────────────
+// 한글 한 글자를 자음·모음(초성, 중성, 종성) 번호 3개로 나눈다. 한글이 아니면 글자 그대로.
+function toJamo(word: string) {
+  const parts: (number | string)[] = []
+  for (const ch of word) {
+    const code = ch.charCodeAt(0) - 0xac00
+    if (code >= 0 && code < 11172) {
+      parts.push(Math.floor(code / 588), 100 + Math.floor((code % 588) / 28), 200 + (code % 28))
+    } else {
+      parts.push(ch)
+    }
+  }
+  return parts
+}
+
+// 자음·모음 기준으로 몇 개가 다른지 (편집 거리)
+function jamoDistance(a: string, b: string) {
+  const x = toJamo(a)
+  const y = toJamo(b)
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= y.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1))
+    }
+    prev = cur
+  }
+  return prev[y.length]
+}
+
+const isHangulWord = (t: string) => /^[가-힣]{2,}$/.test(t)
+
+// 글자 인식이 한 글자씩 띄어 읽은 것을 붙인다 (예: '제 로 슈거 라 임 향' → '제로 슈거 라임향')
+function joinSingleSyllables(tokens: string[]) {
+  const out: string[] = []
+  let run = ''
+  for (const t of tokens) {
+    if (/^[가-힣]$/.test(t)) {
+      run += t
+      continue
+    }
+    if (run) out.push(run)
+    run = ''
+    out.push(t)
+  }
+  if (run) out.push(run)
+  return out
+}
+
+// 읽은 이름의 오타를 고친다.
+// - 한 글자씩 떨어진 한글을 붙이고
+// - 사전(분류 표 낱말 + 이미 등록한 물건 이름의 낱말)과 자음·모음이 하나만 다른 낱말은 사전 낱말로 바꾼다 (예: 펜시 → 펩시)
+// 사전에 없는 낱말은 그대로 둔다.
+export function correctName(name: string, existingNames: string[] = []) {
+  const dictionary = new Set<string>()
+  for (const r of RULES) r.words.forEach((w) => isHangulWord(w) && dictionary.add(w))
+  for (const n of existingNames) n.split(/[^가-힣]+/).forEach((w) => isHangulWord(w) && dictionary.add(w))
+
+  const tokens = joinSingleSyllables(name.split(/\s+/).filter(Boolean))
+  return tokens
+    .map((token) => {
+      if (!isHangulWord(token) || dictionary.has(token)) return token
+      for (const word of dictionary) {
+        if (word.length === token.length && jamoDistance(word, token) === 1) return word
+      }
+      return token
+    })
+    .join(' ')
 }

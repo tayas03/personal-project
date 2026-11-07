@@ -8,14 +8,13 @@ import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import FieldLabel from '@/components/FieldLabel'
 
 // 구매 내역으로 채우기 (베타)
-// 영수증 사진, 주문 내역 캡처, 주문 내역 글자 붙여넣기 중 하나로 여러 개 등록 화면의 목록을 미리 채운다.
+// 사진(영수증·주문 내역 캡처) 또는 주문 내역 글자 붙여넣기로 여러 개 등록 화면의 목록을 미리 채운다.
 // 사진과 글자는 이 브라우저 안에서만 읽고, 서버에 올리거나 저장하지 않는다.
 
-type Mode = 'receipt' | 'capture' | 'paste'
+type Mode = 'photo' | 'paste'
 
 const MODES: { key: Mode; label: string }[] = [
-  { key: 'receipt', label: '🧾 영수증 사진' },
-  { key: 'capture', label: '📱 주문 캡처' },
+  { key: 'photo', label: '📷 사진으로 읽기' },
   { key: 'paste', label: '📋 글자 붙여넣기' },
 ]
 
@@ -25,7 +24,7 @@ export default function PurchaseImport({
   // 읽은 결과를 목록에 넣고, 실제로 넣은 개수를 돌려준다
   onParsed: (result: ParsedPurchase) => number
 }) {
-  const [mode, setMode] = useState<Mode>('receipt')
+  const [mode, setMode] = useState<Mode>('photo')
   const [pasted, setPasted] = useState('')
   const [progress, setProgress] = useState<ReadProgress | null>(null)
   const [rawText, setRawText] = useState('') // 읽은 글자 (정확도 확인용, 저장하지 않음)
@@ -107,10 +106,11 @@ export default function PurchaseImport({
         ))}
       </div>
 
-      {mode === 'receipt' && (
+      {mode === 'photo' && (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-ink/60">
-            마트·편의점 영수증을 밝은 곳에서 평평하게 펴고, 품목 부분이 화면에 꽉 차게 찍어 주세요.
+            마트·편의점 영수증이나 쿠팡·네이버 주문 내역 캡처를 찍거나 골라 주세요. 영수증은 밝은 곳에서 평평하게 펴고,
+            품목 부분이 화면에 꽉 차게 찍어 주세요.
           </p>
           <div className="flex flex-wrap gap-2">
             <label className={fileButtonClass}>
@@ -118,22 +118,10 @@ export default function PurchaseImport({
               <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={handleFile} disabled={busy} />
             </label>
             <label className={fileButtonClass}>
-              🖼️ 사진 고르기
+              🖼️ 사진으로 등록하기
               <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={busy} />
             </label>
           </div>
-        </div>
-      )}
-
-      {mode === 'capture' && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-ink/60">
-            쿠팡·네이버 등 주문 내역 화면을 캡처해서 골라 주세요. 주문 날짜와 상품 이름이 함께 보이면 좋아요.
-          </p>
-          <label className={`${fileButtonClass} self-start`}>
-            🖼️ 캡처 사진 고르기
-            <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={busy} />
-          </label>
         </div>
       )}
 
