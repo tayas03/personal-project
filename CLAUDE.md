@@ -44,7 +44,7 @@
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
-| `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩) |
+| `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제 |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
@@ -55,7 +55,9 @@
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 계정 메뉴(이메일, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
-| `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼은 연한 청록 배경 + 청록 테두리 |
+| `src/utils/ui.ts` | 공통 스타일. `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
+| `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
+| `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |

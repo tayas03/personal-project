@@ -61,7 +61,9 @@ flowchart LR
 | `src/app/globals.css` | Tailwind 불러오기, 색상 토큰, Pretendard 글꼴 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
 | `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴 (로고, 넓은 화면의 탭, 계정 메뉴) |
-| `src/utils/ui.ts` | 여러 화면이 같이 쓰는 스타일 (선택된 칩·알약 버튼) |
+| `src/utils/ui.ts` | 여러 화면이 같이 쓰는 스타일 (선택된 칩·알약 버튼, 카드, 입력 칸) |
+| `src/components/FieldLabel.tsx` | 입력 칸 라벨과 옆의 회색 짧은 설명 |
+| `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/sampleProducts.ts` | 예시 물건 목록, 예시 물건 넣기·지우기 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 (카메라로 찍기, 앨범에서 고르기, 사진 빼기) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘을 보여주는 칸 |

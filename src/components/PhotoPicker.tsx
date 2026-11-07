@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from 'react'
 import { resizeImage } from '@/utils/productPhoto'
+import FieldLabel from '@/components/FieldLabel'
 
 // 사진 고르기: 카메라로 찍기 / 앨범에서 고르기 / 사진 빼기
 // 고른 사진은 여기서 작게 줄인 뒤 onPick으로 넘긴다. 실제 업로드는 저장 버튼을 누를 때 한다.
@@ -32,20 +33,20 @@ export default function PhotoPicker({
     setProcessing(false)
   }
 
-  const buttonClass = `cursor-pointer rounded-full bg-mist px-4 py-2 text-sm ${
+  const buttonClass = `cursor-pointer rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30 ${
     processing ? 'pointer-events-none opacity-50' : ''
   }`
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="font-semibold">사진 (선택)</span>
+      <FieldLabel label="사진" hint="선택 · 작게 줄여서 저장해요" />
       <div className="flex items-center gap-3">
         {photoUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={photoUrl}
             alt="고른 사진"
-            className="h-20 w-20 shrink-0 rounded-2xl object-cover"
+            className="h-20 w-20 shrink-0 rounded-lg border border-ink/10 object-cover"
           />
         )}
         <div className="flex flex-wrap gap-2">
@@ -83,11 +84,7 @@ export default function PhotoPicker({
           )}
         </div>
       </div>
-      <span className="text-sm text-ink/50">
-        {processing
-          ? '사진을 줄이는 중...'
-          : '사진이 없으면 아이콘이 보여요. 사진은 작게 줄여서 저장해요.'}
-      </span>
+      {processing && <span className="text-sm text-ink/50">사진을 줄이는 중...</span>}
       {error && <span className="text-sm text-out">{error}</span>}
     </div>
   )

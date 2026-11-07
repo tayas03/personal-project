@@ -20,6 +20,7 @@ import {
 import { choiceClass } from '@/utils/ui'
 import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
+import Wave from '@/components/Wave'
 
 type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
@@ -261,17 +262,7 @@ export default function DashboardPage() {
       </header>
 
       {/* 헤더 아래 물결 */}
-      <svg
-        viewBox="0 0 1440 60"
-        preserveAspectRatio="none"
-        className="block h-10 w-full"
-        aria-hidden="true"
-      >
-        <path
-          fill="var(--color-tide)"
-          d="M0,0 L1440,0 L1440,24 C1200,60 960,0 720,24 C480,48 240,0 0,30 Z"
-        />
-      </svg>
+      <Wave />
 
       <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 md:max-w-5xl">
         {errorMessage && (

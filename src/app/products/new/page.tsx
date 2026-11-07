@@ -7,10 +7,14 @@ import { createClient } from '@/utils/supabase'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import PhotoPicker from '@/components/PhotoPicker'
+import FieldLabel from '@/components/FieldLabel'
+import TopNav from '@/components/TopNav'
+import Wave from '@/components/Wave'
 import ProductThumb from '@/components/ProductThumb'
 import { addDays, getTodayString } from '@/utils/restock'
 import { removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
+import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 
 const CATEGORIES = [
@@ -22,9 +26,6 @@ const CATEGORIES = [
 ]
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
-
-const inputClass =
-  'w-full rounded-xl border border-ink/10 bg-mist px-4 py-3 outline-none focus:border-tide focus:bg-white'
 
 // '2026-12-03' → '12월 3일'
 function formatMonthDay(dateStr: string) {
@@ -156,66 +157,85 @@ export default function NewProductPage() {
     router.push('/dashboard')
   }
 
+  const previewEmoji = icon ?? getProductEmoji(name, category)
+  const previewTitle = name.trim() || '어떤 물건인가요?'
+  const previewText = nextDate
+    ? `${formatMonthDay(nextDate)}쯤 다시 살 때가 돼요`
+    : '사용 기간을 입력해 주세요'
+
   return (
     <div className="min-h-screen pb-32">
-      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6">
+      {/* 휴대폰: [←] 제목 */}
+      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6 md:hidden">
         <Link
           href="/dashboard"
           aria-label="대시보드로 돌아가기"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white text-lg"
         >
           ←
         </Link>
         <h1 className="text-xl font-bold">물건 등록</h1>
       </header>
 
-      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5">
-        {/* 미리보기 */}
-        <div className="flex items-center gap-4 rounded-2xl bg-tide p-5 text-white">
+      {/* 넓은 화면: 청록 헤더 + 위쪽 메뉴 + 가운데 미리보기 */}
+      <div className="hidden md:block">
+        <header className="bg-tide text-white">
+          <TopNav current="new" />
+          <div className="mx-auto flex max-w-5xl flex-col items-center px-5 pb-3 pt-10 text-center">
+            <ProductThumb
+              photoUrl={photoPreviewUrl}
+              emoji={previewEmoji}
+              className="h-16 w-16 rounded-xl bg-white/15 text-4xl"
+            />
+            <p className="mt-4 text-sm text-white/70">새 물건 등록</p>
+            <h1 className="mt-1 text-3xl font-bold">{previewTitle}</h1>
+            <p className="mt-2 text-white/80">{previewText}</p>
+          </div>
+        </header>
+        <Wave />
+      </div>
+
+      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5 md:mt-2 md:max-w-5xl">
+        {/* 휴대폰 미리보기 */}
+        <div className="flex items-center gap-4 rounded-xl bg-tide p-5 text-white md:hidden">
           <ProductThumb
             photoUrl={photoPreviewUrl}
-            emoji={icon ?? getProductEmoji(name, category)}
-            className="h-16 w-16 rounded-2xl bg-white/15 text-4xl"
+            emoji={previewEmoji}
+            className="h-16 w-16 rounded-xl bg-white/15 text-4xl"
           />
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold">{name.trim() || '어떤 물건인가요?'}</p>
-            <p className="text-sm text-white/80">
-              {nextDate
-                ? `${formatMonthDay(nextDate)}쯤 다시 살 때가 돼요`
-                : '사용 기간을 입력해 주세요'}
-            </p>
+            <p className="truncate text-lg font-bold">{previewTitle}</p>
+            <p className="text-sm text-white/80">{previewText}</p>
           </div>
         </div>
 
-        {/* 자주 사는 물건 빠른 추가 */}
-        <section className="flex flex-col gap-3 rounded-2xl bg-white p-5">
-          <div className="flex flex-col gap-1">
-            <span className="font-semibold">자주 사는 물건</span>
-            <span className="text-sm text-ink/50">
-              누르면 아래 칸이 채워져요. 기간은 대략이라 바꿔도 돼요.
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
+        {/* 자주 사는 물건: 휴대폰은 칩, 넓은 화면은 4열 타일 */}
+        <section className={`${cardClass} flex flex-col gap-3`}>
+          <FieldLabel label="자주 사는 물건" hint="누르면 아래 칸이 채워져요" />
+          <div className="flex flex-wrap gap-2 md:grid md:grid-cols-4">
             {QUICK_PRODUCTS.map((q) => (
               <button
                 key={q.name}
                 type="button"
                 onClick={() => applyQuickProduct(q)}
                 aria-pressed={name === q.name}
-                className={`rounded-full px-4 py-2 text-sm ${
-                  name === q.name ? 'bg-ink text-white' : 'bg-mist text-ink'
-                }`}
+                className={`rounded-full px-4 py-2 text-sm md:flex md:flex-col md:items-start md:gap-0.5 md:rounded-lg md:py-3 md:text-left ${choiceClass(
+                  name === q.name
+                )}`}
               >
-                {getProductEmoji(q.name, q.category)} {q.name}
+                <span>
+                  {getProductEmoji(q.name, q.category)} {q.name}
+                </span>
+                <span className="hidden font-normal text-ink/50 md:block">약 {q.days}일</span>
               </button>
             ))}
           </div>
         </section>
 
-        {/* 물건 정보 */}
-        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+        {/* 물건 정보: 넓은 화면은 2열 */}
+        <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <label className="flex flex-col gap-2">
-            <span className="font-semibold">물건 이름</span>
+            <FieldLabel label="물건 이름" />
             <input
               className={inputClass}
               placeholder="예: 휴지 30롤, 샴푸"
@@ -224,17 +244,26 @@ export default function NewProductPage() {
             />
           </label>
 
+          <label className="flex flex-col gap-2">
+            <FieldLabel label="구매처 링크" hint="선택" />
+            <input
+              className={inputClass}
+              placeholder="쿠팡 등 상품 페이지 주소를 붙여넣으세요"
+              value={purchaseUrl}
+              onChange={(e) => setPurchaseUrl(e.target.value)}
+            />
+          </label>
+
           <div className="flex flex-col gap-2">
-            <span className="font-semibold">분류</span>
+            <FieldLabel label="분류" />
             <div className="flex flex-wrap gap-2">
               {CATEGORIES.map((c) => (
                 <button
                   key={c.name}
                   type="button"
                   onClick={() => setCategory(c.name)}
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    category === c.name ? 'bg-ink text-white' : 'bg-mist text-ink'
-                  }`}
+                  aria-pressed={category === c.name}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(category === c.name)}`}
                 >
                   {c.emoji} {c.name}
                 </button>
@@ -248,27 +277,19 @@ export default function NewProductPage() {
             onRemove={() => setPhoto(null)}
           />
 
-          <IconPicker
-            value={icon}
-            autoIcon={getProductEmoji(name, category)}
-            onChange={setIcon}
-          />
-
-          <label className="flex flex-col gap-2">
-            <span className="font-semibold">구매처 링크 (선택)</span>
-            <input
-              className={inputClass}
-              placeholder="쿠팡 등 상품 페이지 주소를 붙여넣으세요"
-              value={purchaseUrl}
-              onChange={(e) => setPurchaseUrl(e.target.value)}
+          <div className="md:col-span-2">
+            <IconPicker
+              value={icon}
+              autoIcon={getProductEmoji(name, category)}
+              onChange={setIcon}
             />
-          </label>
+          </div>
         </section>
 
-        {/* 구매와 사용 기간 */}
-        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+        {/* 구매와 사용 기간: 넓은 화면은 2열 */}
+        <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <label className="flex flex-col gap-2">
-            <span className="font-semibold">산 날짜</span>
+            <FieldLabel label="산 날짜" />
             <input
               type="date"
               className={inputClass}
@@ -278,13 +299,13 @@ export default function NewProductPage() {
           </label>
 
           <div className="flex flex-col gap-2">
-            <span className="font-semibold">산 개수</span>
+            <FieldLabel label="산 개수" hint="묶음 수" />
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="개수 줄이기"
-                className="h-11 w-11 rounded-full bg-mist text-xl"
+                className="h-11 w-11 rounded-full border border-ink/15 bg-white text-xl hover:border-ink/30"
               >
                 −
               </button>
@@ -293,7 +314,7 @@ export default function NewProductPage() {
                 type="button"
                 onClick={() => setQuantity((q) => q + 1)}
                 aria-label="개수 늘리기"
-                className="h-11 w-11 rounded-full bg-mist text-xl"
+                className="h-11 w-11 rounded-full border border-ink/15 bg-white text-xl hover:border-ink/30"
               >
                 +
               </button>
@@ -304,16 +325,15 @@ export default function NewProductPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="font-semibold">1개를 보통 며칠 쓰나요?</span>
+            <FieldLabel label="1개를 보통 며칠 쓰나요?" hint="대략이면 충분해요" />
             <div className="flex flex-wrap gap-2">
               {DAY_PRESETS.map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setExpectedDays(d)}
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    expectedDays === d ? 'bg-ink text-white' : 'bg-mist text-ink'
-                  }`}
+                  aria-pressed={expectedDays === d}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(expectedDays === d)}`}
                 >
                   {d}일
                 </button>
@@ -323,20 +343,19 @@ export default function NewProductPage() {
               <input
                 type="number"
                 min={1}
+                aria-label="1개 사용 기간(일)"
                 className={`${inputClass} w-28`}
                 value={String(expectedDays)}
                 onChange={(e) => setExpectedDays(Number(e.target.value))}
               />
               <span>일</span>
             </div>
-            <span className="text-sm text-ink/50">
-              대략이면 충분해요. 다시 살 때마다 실제 간격으로 맞춰져요.
-            </span>
+            <span className="text-sm text-ink/50">다시 살 때마다 실제 간격으로 맞춰져요.</span>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="font-semibold">며칠 전에 알려드릴까요?</span>
-            <div className="flex items-center gap-2">
+          <label className="flex flex-col gap-2">
+            <FieldLabel label="며칠 전에 알려드릴까요?" hint="메일 알림" />
+            <span className="flex items-center gap-2">
               <input
                 type="number"
                 min={0}
@@ -345,22 +364,24 @@ export default function NewProductPage() {
                 onChange={(e) => setRemindBeforeDays(Number(e.target.value))}
               />
               <span>일 전</span>
-            </div>
-          </div>
+            </span>
+          </label>
         </section>
 
         {errorMessage && (
-          <p className="rounded-xl bg-out/10 px-4 py-3 text-out">{errorMessage}</p>
+          <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-sm text-out">
+            {errorMessage}
+          </p>
         )}
       </main>
 
-      {/* 아래 고정 등록 버튼 */}
-      <div className="fixed inset-x-0 bottom-0 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-        <div className="mx-auto max-w-xl">
+      {/* 아래 고정 등록 버튼: 휴대폰은 꽉 차게, 넓은 화면은 오른쪽 */}
+      <div className="fixed inset-x-0 bottom-0 border-t border-ink/10 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="mx-auto flex max-w-xl justify-end md:max-w-5xl">
           <button
             onClick={handleSave}
             disabled={saving}
-            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50"
+            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50 md:w-auto md:px-12 md:py-3"
           >
             {saving ? '등록하는 중...' : '등록하기'}
           </button>
