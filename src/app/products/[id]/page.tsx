@@ -8,9 +8,13 @@ import { getSchedule } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import PhotoPicker from '@/components/PhotoPicker'
+import FieldLabel from '@/components/FieldLabel'
+import TopNav from '@/components/TopNav'
+import Wave from '@/components/Wave'
 import ProductThumb from '@/components/ProductThumb'
 import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
+import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 
 const CATEGORIES = [
   { name: '생활용품', emoji: '🏠' },
@@ -21,9 +25,6 @@ const CATEGORIES = [
 ]
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
-
-const inputClass =
-  'w-full rounded-xl border border-ink/10 bg-mist px-4 py-3 outline-none focus:border-tide focus:bg-white'
 
 type PurchaseRow = {
   id: string
@@ -250,8 +251,8 @@ export default function ProductDetailPage() {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-5 py-20 text-center">
         <span className="text-5xl" aria-hidden="true">🔍</span>
-        <p className="font-semibold">물건을 찾을 수 없어요</p>
-        <Link href="/dashboard" className="rounded-full bg-ink px-5 py-2.5 text-white">
+        <p className="text-lg font-bold">물건을 찾을 수 없어요</p>
+        <Link href="/dashboard" className="mt-2 rounded-full bg-ink px-5 py-2.5 font-medium text-white">
           대시보드로 돌아가기
         </Link>
       </div>
@@ -271,47 +272,69 @@ export default function ProductDetailPage() {
     purchases,
   })
 
+  const previewEmoji = icon ?? getProductEmoji(name, category)
+  const previewTitle = name.trim() || '이름 없음'
+  const nextText = preview
+    ? `${formatMonthDay(preview.nextPurchaseDate)}쯤 다시 살 때가 돼요`
+    : null
+  const cycleText = preview
+    ? `1개를 약 ${preview.cycleDays}일 동안 써요 ${
+        preview.cycleLearned ? '(구매 기록 기준)' : '(처음 입력한 값 기준)'
+      }`
+    : null
+
   return (
     <div className="min-h-screen pb-32">
-      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6">
+      {/* 휴대폰: [←] 제목 */}
+      <header className="mx-auto flex max-w-xl items-center gap-3 px-5 pt-6 md:hidden">
         <Link
           href="/dashboard"
           aria-label="대시보드로 돌아가기"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white text-lg"
         >
           ←
         </Link>
         <h1 className="text-xl font-bold">물건 정보</h1>
       </header>
 
-      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5">
-        {/* 미리보기 */}
-        <div className="flex items-center gap-4 rounded-2xl bg-tide p-5 text-white">
+      {/* 넓은 화면: 청록 헤더 + 위쪽 메뉴 + 가운데 미리보기 */}
+      <div className="hidden md:block">
+        <header className="bg-tide text-white">
+          <TopNav current={null} />
+          <div className="mx-auto flex max-w-5xl flex-col items-center px-5 pb-3 pt-10 text-center">
+            <ProductThumb
+              photoUrl={photoUrl}
+              emoji={previewEmoji}
+              className="h-16 w-16 rounded-xl bg-white/15 text-4xl"
+            />
+            <p className="mt-4 text-sm text-white/70">물건 정보</p>
+            <h1 className="mt-1 text-3xl font-bold">{previewTitle}</h1>
+            {nextText && <p className="mt-2 text-white/80">{nextText}</p>}
+            {cycleText && <p className="mt-1 text-sm text-white/70">{cycleText}</p>}
+          </div>
+        </header>
+        <Wave />
+      </div>
+
+      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5 md:mt-2 md:max-w-5xl">
+        {/* 휴대폰 미리보기 */}
+        <div className="flex items-center gap-4 rounded-xl bg-tide p-5 text-white md:hidden">
           <ProductThumb
             photoUrl={photoUrl}
-            emoji={icon ?? getProductEmoji(name, category)}
-            className="h-16 w-16 rounded-2xl bg-white/15 text-4xl"
+            emoji={previewEmoji}
+            className="h-16 w-16 rounded-xl bg-white/15 text-4xl"
           />
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold">{name.trim() || '이름 없음'}</p>
-            {preview && (
-              <>
-                <p className="text-sm text-white/90">
-                  {formatMonthDay(preview.nextPurchaseDate)}쯤 다시 살 때가 돼요
-                </p>
-                <p className="text-xs text-white/70">
-                  1개를 약 {preview.cycleDays}일 동안 써요{' '}
-                  {preview.cycleLearned ? '(구매 기록 기준)' : '(처음 입력한 값 기준)'}
-                </p>
-              </>
-            )}
+            <p className="truncate text-lg font-bold">{previewTitle}</p>
+            {nextText && <p className="text-sm text-white/90">{nextText}</p>}
+            {cycleText && <p className="text-sm text-white/70">{cycleText}</p>}
           </div>
         </div>
 
-        {/* 물건 정보 */}
-        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+        {/* 물건 정보: 넓은 화면은 2열 */}
+        <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <label className="flex flex-col gap-2">
-            <span className="font-semibold">물건 이름</span>
+            <FieldLabel label="물건 이름" />
             <input
               className={inputClass}
               value={name}
@@ -319,17 +342,26 @@ export default function ProductDetailPage() {
             />
           </label>
 
+          <label className="flex flex-col gap-2">
+            <FieldLabel label="구매처 링크" hint="선택" />
+            <input
+              className={inputClass}
+              placeholder="쿠팡 등 상품 페이지 주소를 붙여넣으세요"
+              value={purchaseUrl}
+              onChange={(e) => setPurchaseUrl(e.target.value)}
+            />
+          </label>
+
           <div className="flex flex-col gap-2">
-            <span className="font-semibold">분류</span>
+            <FieldLabel label="분류" />
             <div className="flex flex-wrap gap-2">
               {CATEGORIES.map((c) => (
                 <button
                   key={c.name}
                   type="button"
                   onClick={() => setCategory(c.name)}
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    category === c.name ? 'bg-ink text-white' : 'bg-mist text-ink'
-                  }`}
+                  aria-pressed={category === c.name}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(category === c.name)}`}
                 >
                   {c.emoji} {c.name}
                 </button>
@@ -349,36 +381,27 @@ export default function ProductDetailPage() {
             }}
           />
 
-          <IconPicker
-            value={icon}
-            autoIcon={getProductEmoji(name, category)}
-            onChange={setIcon}
-          />
-
-          <label className="flex flex-col gap-2">
-            <span className="font-semibold">구매처 링크 (선택)</span>
-            <input
-              className={inputClass}
-              placeholder="쿠팡 등 상품 페이지 주소를 붙여넣으세요"
-              value={purchaseUrl}
-              onChange={(e) => setPurchaseUrl(e.target.value)}
+          <div className="md:col-span-2">
+            <IconPicker
+              value={icon}
+              autoIcon={getProductEmoji(name, category)}
+              onChange={setIcon}
             />
-          </label>
+          </div>
         </section>
 
-        {/* 사용 기간과 알림 */}
-        <section className="flex flex-col gap-5 rounded-2xl bg-white p-5">
+        {/* 사용 기간과 알림: 넓은 화면은 2열 */}
+        <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <div className="flex flex-col gap-2">
-            <span className="font-semibold">1개를 보통 며칠 쓰나요?</span>
+            <FieldLabel label="1개를 보통 며칠 쓰나요?" hint="처음 입력한 값" />
             <div className="flex flex-wrap gap-2">
               {DAY_PRESETS.map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setExpectedDays(d)}
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    expectedDays === d ? 'bg-ink text-white' : 'bg-mist text-ink'
-                  }`}
+                  aria-pressed={expectedDays === d}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(expectedDays === d)}`}
                 >
                   {d}일
                 </button>
@@ -388,6 +411,7 @@ export default function ProductDetailPage() {
               <input
                 type="number"
                 min={1}
+                aria-label="1개 사용 기간(일)"
                 className={`${inputClass} w-28`}
                 value={String(expectedDays)}
                 onChange={(e) => setExpectedDays(Number(e.target.value))}
@@ -399,9 +423,9 @@ export default function ProductDetailPage() {
             </span>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="font-semibold">며칠 전에 알려드릴까요?</span>
-            <div className="flex items-center gap-2">
+          <label className="flex flex-col gap-2">
+            <FieldLabel label="며칠 전에 알려드릴까요?" hint="메일 알림" />
+            <span className="flex items-center gap-2">
               <input
                 type="number"
                 min={0}
@@ -410,25 +434,32 @@ export default function ProductDetailPage() {
                 onChange={(e) => setRemindBeforeDays(Number(e.target.value))}
               />
               <span>일 전</span>
-            </div>
-          </div>
+            </span>
+          </label>
         </section>
 
         {errorMessage && (
-          <p className="rounded-xl bg-out/10 px-4 py-3 text-out">{errorMessage}</p>
+          <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-sm text-out">
+            {errorMessage}
+          </p>
         )}
         {message && (
-          <p className="rounded-xl bg-plenty/15 px-4 py-3 text-plenty">{message}</p>
+          <p className="rounded-lg border border-plenty/30 bg-plenty/10 px-4 py-3 text-sm text-plenty">
+            {message}
+          </p>
         )}
 
         {/* 구매 기록 */}
-        <section className="flex flex-col gap-3 rounded-2xl bg-white p-5">
-          <h2 className="font-semibold">구매 기록 {purchases.length}건</h2>
+        <section className={`${cardClass} flex flex-col gap-2`}>
+          <h2 className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-lg font-bold">구매 기록 {purchases.length}건</span>
+            <span className="text-sm text-ink/50">새로 산 것은 대시보드의 [샀어요]로 기록해요</span>
+          </h2>
           <ul className="flex flex-col">
             {purchases.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center justify-between border-b border-ink/5 py-3 last:border-b-0"
+                className="flex items-center justify-between border-b border-ink/10 py-3 last:border-b-0"
               >
                 <span>
                   {formatFullDate(p.purchased_at)}
@@ -436,7 +467,7 @@ export default function ProductDetailPage() {
                 </span>
                 <button
                   onClick={() => handleDeletePurchase(p)}
-                  className="text-sm text-ink/40 hover:text-out"
+                  className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out"
                 >
                   삭제
                 </button>
@@ -445,21 +476,28 @@ export default function ProductDetailPage() {
           </ul>
         </section>
 
-        <button
-          onClick={handleDeleteProduct}
-          className="rounded-full border border-out/40 py-3 text-out hover:bg-out/10"
-        >
-          이 물건 삭제
-        </button>
+        {/* 물건 삭제 */}
+        <section className={`${cardClass} flex flex-wrap items-center justify-between gap-3`}>
+          <div>
+            <p className="font-semibold">이 물건 삭제</p>
+            <p className="text-sm text-ink/50">구매 기록과 사진도 함께 지워져요.</p>
+          </div>
+          <button
+            onClick={handleDeleteProduct}
+            className="rounded-full border border-out/40 px-5 py-2 text-sm font-medium text-out hover:bg-out/10"
+          >
+            삭제하기
+          </button>
+        </section>
       </main>
 
-      {/* 아래 고정 저장 버튼 */}
-      <div className="fixed inset-x-0 bottom-0 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-        <div className="mx-auto max-w-xl">
+      {/* 아래 고정 저장 버튼: 휴대폰은 꽉 차게, 넓은 화면은 오른쪽 */}
+      <div className="fixed inset-x-0 bottom-0 border-t border-ink/10 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="mx-auto flex max-w-xl justify-end md:max-w-5xl">
           <button
             onClick={handleSave}
             disabled={saving}
-            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50"
+            className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50 md:w-auto md:px-12 md:py-3"
           >
             {saving ? '저장하는 중...' : '변경 내용 저장'}
           </button>

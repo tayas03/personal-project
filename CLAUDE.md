@@ -45,7 +45,7 @@
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
-| `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제 |
+| `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
 | `src/app/globals.css` | Tailwind 4 불러오기와 색상 토큰 |
