@@ -17,7 +17,7 @@ import {
   removeSampleProducts,
   REMOVE_SAMPLES_CONFIRM,
 } from '@/utils/sampleProducts'
-import { choiceClass } from '@/utils/ui'
+import { choiceClass, wideWidth } from '@/utils/ui'
 import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
@@ -236,7 +236,7 @@ export default function DashboardPage() {
   ]
 
   const renderCards = (list: ProductRow[]) => (
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {list.map((row) => (
         <ProductCard
           key={row.product.id}
@@ -255,13 +255,14 @@ export default function DashboardPage() {
       <header className="bg-tide text-white">
         <TopNav
           current="dashboard"
+          wide
           onSamplesChange={() => {
             setFilter('all')
             loadProducts()
           }}
         />
 
-        <div className="mx-auto max-w-xl px-5 pb-3 pt-6 md:max-w-5xl md:pt-12 md:text-center">
+        <div className={`mx-auto px-5 pb-3 pt-6 md:pt-12 md:text-center ${wideWidth}`}>
           <h1 className="text-2xl font-bold leading-snug md:text-3xl">{headline}</h1>
           <p className="mt-1 text-white/80 md:mt-2">
             {rows.length > 0
@@ -274,7 +275,7 @@ export default function DashboardPage() {
       {/* 헤더 아래 물결 */}
       <Wave />
 
-      <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 md:max-w-5xl">
+      <main className={`mx-auto flex flex-col gap-6 px-5 ${wideWidth}`}>
         {savedCount > 0 && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-plenty/30 bg-plenty/10 px-4 py-3 text-sm text-plenty">
             <span>{savedCount}개를 저장했어요.</span>
@@ -513,7 +514,7 @@ function ProductCard({
             style={{ width: `${Math.max(percent, 4)}%` }}
           />
         </div>
-        <div className="mt-2 flex items-baseline justify-between gap-2 text-sm">
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-sm">
           <span className="font-medium">{remainingText(schedule.daysLeft)}</span>
           <span className="shrink-0 text-ink/60">
             {formatMonthDay(schedule.nextPurchaseDate)}쯤 다시 사기

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { pageWidth, wideWidth } from '@/utils/ui'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
@@ -26,8 +27,11 @@ const TABS: { key: NavKey; href: string; label: string }[] = [
 export default function TopNav({
   current,
   onSamplesChange,
+  wide = false,
 }: {
   current: NavKey | null
+  // true면 대시보드처럼 큰 화면에서 더 넓은 폭(wideWidth)을 쓴다. 본문 폭과 맞춘다
+  wide?: boolean
   // 예시 물건을 넣거나 지운 뒤 할 일 (대시보드는 목록 새로고침). 없으면 대시보드로 이동
   onSamplesChange?: () => void
 }) {
@@ -102,7 +106,7 @@ export default function TopNav({
 
   return (
     <nav className="text-white md:border-b md:border-white/15">
-      <div className="mx-auto flex max-w-xl items-center justify-between px-5 pt-6 md:h-16 md:max-w-5xl md:pt-0">
+      <div className={`mx-auto flex items-center justify-between px-5 pt-6 md:h-16 md:pt-0 ${wide ? wideWidth : pageWidth}`}>
         <div className="flex items-center gap-10 md:h-full">
           <Link href="/dashboard" className="text-xl font-bold tracking-tight">
             RefillMe
