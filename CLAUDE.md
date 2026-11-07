@@ -46,7 +46,7 @@
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜, 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
-| `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
+| `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록, 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
@@ -61,10 +61,11 @@
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
-| `src/utils/purchaseImport/readImage.ts` | 사진 → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 확신 점수 45 미만 낱말 제외). `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
-| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |
+| `src/utils/purchaseImport/readImage.ts` | 사진(+고른 부분 `ReadArea`) → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 흐릿한 사진만 대비 높이기, 확신 점수 45 미만 낱말 제외). 깨끗한 캡처는 대비·흑백·키우기 모두 결과가 나빠져서 하지 않음. `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
+| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. NFKC로 전각 글자 맞춤, '18 개'처럼 띄어 읽힌 숫자+단위는 이름에 붙임(`UNIT_TOKEN`). 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |
 | `src/utils/purchaseImport/guessProduct.ts` | 오타 고치기 `correctName`(한 글자씩 띄운 한글 붙이기, `RULES` 낱말·기존 물건 이름과 자음·모음 하나 차이면 교체), 이름 → 분류·사용 기간 짐작(낱말 표 `RULES`), 비슷한 기존 물건 찾기 |
-| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타): 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기], 영수증·주문 캡처 공용, 붙여넣기 권하는 안내) / 글자 붙여넣기(아이폰·갤럭시·Google 렌즈·컴퓨터 복사 방법 안내) |
+| `src/components/PhotoAreaPicker.tsx` | 사진 위를 끌어서 읽을 부분(네모) 고르기. [고른 부분 읽기]/[사진 전체 읽기]·[다시 고르기]·[다른 사진 고르기] |
+| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타). 여러 개 등록(`target="list"`)·등록 화면(`target="form"`, `collapsible`) 공용: 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기] → `PhotoAreaPicker`로 부분 고르기, 영수증·주문 캡처 공용, 붙여넣기 권하는 안내) / 글자 붙여넣기(아이폰·갤럭시·Google 렌즈·컴퓨터 복사 방법 안내) |
 | `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
@@ -110,7 +111,7 @@
 구매 내역으로 채우기(베타):
 
 - 영수증·주문 캡처 사진과 붙여넣은 글자는 브라우저 안에서만 읽는다. 서버(Supabase Storage 포함)에 올리거나 저장하지 않는다. 카드 번호 일부, 매장·주소 정보가 들어 있을 수 있다.
-- 자동 저장하지 않는다. 여러 개 등록 화면 목록만 채우고, 사용자가 확인·수정한 뒤 저장한다.
+- 자동 저장하지 않는다. 여러 개 등록 화면 목록이나 물건 등록 화면 입력 칸만 채우고, 사용자가 확인·수정한 뒤 저장한다.
 - 사진으로 읽은 줄에는 원본 사진 조각(`sourceImage`)을 함께 보여준다. 이것도 메모리에만 두고 저장 객체에 넣지 않는다.
 - 이름이 비슷한 기존 물건이 있으면 줄마다 "기존 물건에 샀어요 기록 추가"(기본) / "새 물건으로 등록"을 고른다. 기존 쪽은 `register_products`에 `product_id`로 넘긴다.
 

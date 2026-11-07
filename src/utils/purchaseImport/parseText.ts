@@ -102,6 +102,9 @@ const isPriceOnlyLine = (line: string) => /^[\d,.\s원]+$/.test(line) && /\d{1,3
 // 규격으로 시작하는 줄 (예: '30롤, 1팩', '2L x 6병'). 바로 앞 품목 이름이 길어서 다음 줄로 넘어간 것으로 본다.
 const SPEC_START = /^\d+(\.\d+)?\s*(롤|m|ml|mL|ML|L|l|g|kg|입|개입|매|팩|정|캡슐|포|병|캔|박스|세트|겹)(?![가-힣])/
 
+// 숫자 뒤에 띄어 읽힌 단위 칸 (예: '18 개'의 '개')
+const UNIT_TOKEN = /^(개|롤|입|개입|매|팩|정|캡슐|포|병|캔|ml|mL|L|l|g|kg|m)[,.]?$/
+
 const isNumberToken = (t: string) => /^[\d,.]+(원)?$/.test(t)
 const isPriceToken = (t: string) => /^\d{1,3}(,\d{3})+(원)?$/.test(t) || /^\d{3,}(원)?$/.test(t)
 const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length
@@ -141,11 +144,20 @@ function parseLine(raw: string) {
   if (tokens.length > 0) tokens[0] = tokens[0].replace(/^[*#•·]+/, '')
 
   // 앞에서부터 숫자 칸이 나오기 전까지가 이름
+  // 단, 이름 뒤에 '18 개'처럼 숫자와 단위가 띄어 읽힌 규격은 붙여서 이름에 넣는다
   const nameTokens: string[] = []
   let i = 0
-  while (i < tokens.length && !isNumberToken(tokens[i])) {
-    nameTokens.push(tokens[i])
-    i++
+  while (i < tokens.length) {
+    const t = tokens[i]
+    if (!isNumberToken(t)) {
+      nameTokens.push(t)
+      i++
+    } else if (nameTokens.length > 0 && !isPriceToken(t) && UNIT_TOKEN.test(tokens[i + 1] ?? '')) {
+      nameTokens.push(t + tokens[i + 1])
+      i += 2
+    } else {
+      break
+    }
   }
   const restTokens = tokens.slice(i)
 
@@ -162,7 +174,8 @@ function parseLine(raw: string) {
 }
 
 export function parsePurchaseText(text: string, today: string): ParsedPurchase {
-  const allLines = text.split(/\r?\n/).map((l) => l.trim()) // 줄 번호를 지키려고 빈 줄도 남겨 둠
+  // NFKC: 전각 글자(예: '２Ｌ')와 단위 기호(예: '㎖')를 보통 글자로 바꾼다. 줄 수는 그대로다.
+  const allLines = text.normalize('NFKC').split(/\r?\n/).map((l) => l.trim()) // 줄 번호를 지키려고 빈 줄도 남겨 둠
   const lines = allLines.filter(Boolean)
 
   const date = findPurchaseDate(lines, today)

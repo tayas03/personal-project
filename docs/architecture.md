@@ -54,7 +54,7 @@ flowchart LR
 | `src/app/login/page.tsx` | 로그인 화면 |
 | `src/app/auth/callback/route.ts` | Google 로그인 후 세션 저장 |
 | `src/app/dashboard/page.tsx` | 대시보드 |
-| `src/app/products/new/page.tsx` | 물건 등록 |
+| `src/app/products/new/page.tsx` | 물건 등록. 구매 내역으로 채우기(`PurchaseImport` `target="form"` `collapsible`)로 칸 채우기, 비슷한 기존 물건이면 `register_products`에 `product_id`로 구매 기록만 추가 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록, 삭제) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지를 코드로 그려서 만듦 (192, 512, 180px) |
@@ -67,6 +67,7 @@ flowchart LR
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 물건 분류 다섯 가지 |
 | `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
+| `src/components/PhotoAreaPicker.tsx` | 고른 사진 위를 끌어서 읽을 부분(네모)을 고른다. 고른 부분 밖은 어둡게 보인다. 너무 작은 네모(그냥 누른 것)는 고르지 않은 것으로 본다 |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자 |
 | `src/utils/registerProducts.ts` | 데이터베이스 함수 `register_products` 호출 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본 |
@@ -132,10 +133,10 @@ flowchart LR
 
 | 파일 | 하는 일 |
 | --- | --- |
-| `src/utils/purchaseImport/readImage.ts` | 사진을 회색조로 바꾸고(긴 쪽 최대 2400px) Tesseract.js(`kor+eng`)로 글자를 읽는다. 확신 점수 45 미만 낱말(상품 사진 속 글자, 아이콘 등)은 빼고 줄을 만든다. AI로 바꿀 때는 이 파일만 바꾼다 |
+| `src/utils/purchaseImport/readImage.ts` | 사진에서 고른 부분(`ReadArea`, 0~1 비율, 없으면 전체)만 회색조로 바꾸고(긴 쪽 최대 2400px), 흐릿한 사진이면 대비를 높인 뒤 Tesseract.js(`kor+eng`)로 글자를 읽는다. 확신 점수 45 미만 낱말(상품 사진 속 글자, 아이콘 등)은 빼고 줄을 만든다. AI로 바꿀 때는 이 파일만 바꾼다 |
 | `src/utils/purchaseImport/parseText.ts` | 읽은 글자에서 산 날짜, 품목 이름, 개수를 뽑는다. 가격·합계·바코드·할인·배송비·결제·매장 이름 줄을 걸러 낸다 |
 | `src/utils/purchaseImport/guessProduct.ts` | 읽은 이름의 오타를 고치고, 이름으로 분류·사용 기간을 짐작하고(낱말 표), 이미 등록된 비슷한 물건을 찾는다 |
-| `src/components/PurchaseImport.tsx` | 방법 고르기, 사진 고르기·글자 붙여넣기(기기별 사진 속 글자 복사 방법 안내), 진행 표시, 읽은 글자 보기 |
+| `src/components/PurchaseImport.tsx` | 여러 개 등록 화면(`target="list"`)과 등록 화면(`target="form"`, 접어 두기 `collapsible`)이 같이 씀. 방법 고르기, 사진 고르기·글자 붙여넣기(기기별 사진 속 글자 복사 방법 안내), 진행 표시, 읽은 글자 보기 |
 
 - 글자 인식은 브라우저 안에서 한다. 사진과 붙여넣은 글자는 서버에 보내지 않고, 화면을 떠나면 사라진다.
 - 사진으로 읽으면 줄마다 남은 낱말들의 위치(box)를 기억한다. `parseText.ts`는 품목마다 몇 번째 줄에서 나왔는지(`lineIndex`)를 돌려주고, 여러 개 등록 화면은 그 줄 부분을 잘라(`cropLine`, JPEG data URL) 줄 아래에 "사진 원본"으로 보여준다. 이 조각도 메모리에만 있고 저장하지 않는다.
@@ -146,6 +147,8 @@ flowchart LR
 - 같은 이름의 품목이 여러 번 나오면 개수를 더해 한 줄로 합친다(예: 같은 물건을 분리 배송으로 세 번 받으면 3개). 가격이 함께 있는 줄, '수량'이 있는 줄, 'N개'만 있는 줄만 개수로 보고, '2L, 18개' 같은 규격 줄은 개수로 보지 않는다.
 - 휴대폰 글자 복사처럼 줄이 나뉘어 오는 글자: 숫자만 있는 줄(예: `2`)은 '품목 → 가격 줄 → 숫자' 또는 '품목 → 숫자 → 가격 줄' 순서일 때만 그 품목의 개수로 본다. 품목 바로 다음 줄이 가격·개수 줄이 아니고, 규격으로 시작하거나(`SPEC_START`, 예: `30롤, 1팩`) 앞 줄이 쉼표로 끝나면 앞 품목 이름에 이어 붙인다. 대문자 M은 규격으로 보지 않는다(예: `3M 테이프`).
 - 이름 맨 앞의 면세·행사 표시(`*`, `#` 등)는 지운다.
+- 글자를 나누기 전에 NFKC로 바꿔 전각 글자(`２Ｌ`)와 단위 기호(`㎖`)를 보통 글자로 맞춘다. 이름 뒤에 숫자와 단위가 띄어 읽히면(`18 개`) 붙여서 이름에 넣는다(`UNIT_TOKEN`).
+- 대비 높이기: 회색조 값의 아래·위 1%를 뺀 범위가 170보다 좁을 때만(흐릿한 사진) 그 범위를 0~255로 늘린다. 쿠팡 캡처로 시험했을 때 깨끗한 캡처는 대비 높이기·흑백 바꾸기·2배 키우기 모두 결과가 나빠졌고, 일부러 흐리게 만든 사진은 대비 높이기로 더 많이 읽었다.
 - 산 날짜는 주문·결제·거래·일시 같은 말이 있는 줄의 날짜를 먼저 쓰고, 없으면 연도가 있는 첫 날짜를 쓴다. 오늘보다 뒤 날짜는 쓰지 않는다.
 - 비슷한 물건: 한쪽 이름이 다른 쪽에 들어 있거나, 같은 낱말 묶음(예: 휴지·화장지)이거나, 두 글자씩 묶어 절반 이상 겹치면 비슷하다고 본다. 예시 물건은 비교하지 않는다.
 - "기존 물건에 샀어요 기록 추가"를 고른 줄은 `register_products`에 `product_id`로 넘겨, 새 물건 없이 구매 기록만 추가한다. 새 물건 줄과 함께 한 번에 저장된다.

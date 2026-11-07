@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
@@ -18,8 +18,28 @@ import { useObjectUrl } from '@/utils/useObjectUrl'
 import { registerProducts } from '@/utils/registerProducts'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
+import PurchaseImport from '@/components/PurchaseImport'
+import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
+import type { ReadResult } from '@/utils/purchaseImport/readImage'
+import {
+  correctName,
+  findSimilarProduct,
+  guessProduct,
+  type ExistingProduct,
+} from '@/utils/purchaseImport/guessProduct'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
+
+// 구매 내역에서 읽은 물건 하나 (입력 칸을 채울 값)
+type Candidate = {
+  name: string
+  category: string
+  expectedDays: number
+  quantity: number
+  purchasedAt: string
+  match: ExistingProduct | null // 이름이 비슷한 기존 물건
+  sourceImage: string | null // 사진에서 이 물건을 읽은 줄의 원본 조각 (브라우저 메모리에만, 저장 안 함)
+}
 
 // '2026-12-03' → '12월 3일'
 function formatMonthDay(dateStr: string) {
@@ -44,6 +64,22 @@ export default function NewProductPage() {
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
+  // 구매 내역으로 채우기
+  const [existing, setExisting] = useState<ExistingProduct[]>([]) // 이미 등록된 물건 (예시 물건 제외)
+  const [candidates, setCandidates] = useState<Candidate[]>([]) // 읽은 물건이 여러 개일 때 고를 목록
+  const [chosen, setChosen] = useState<number | null>(null) // 고른 물건 번호
+  const [match, setMatch] = useState<ExistingProduct | null>(null) // 채운 물건과 이름이 비슷한 기존 물건
+  const [useExisting, setUseExisting] = useState(false) // true면 새 물건 대신 match에 구매 기록만 추가
+  const [sourceImage, setSourceImage] = useState<string | null>(null)
+
+  useEffect(() => {
+    createClient()
+      .from('products')
+      .select('id, name')
+      .eq('is_sample', false)
+      .then(({ data }) => setExisting(data ?? []))
+  }, [])
+
   // 입력 중인 값으로 다음 구매 예상일 미리 계산
   const nextDate =
     purchasedAt && expectedDays >= 1 && quantity >= 1
@@ -57,9 +93,86 @@ export default function NewProductPage() {
     setExpectedDays(q.days)
     setIcon(null)
     setErrorMessage('')
+    setChosen(null)
+    setMatch(null)
+    setUseExisting(false)
+    setSourceImage(null)
+  }
+
+  // 읽은 물건 하나로 입력 칸 채우기
+  const applyCandidate = (c: Candidate, index: number | null) => {
+    setName(c.name)
+    setCategory(c.category)
+    setExpectedDays(c.expectedDays)
+    setQuantity(c.quantity)
+    setPurchasedAt(c.purchasedAt)
+    setIcon(null)
+    setMatch(c.match)
+    setUseExisting(c.match !== null)
+    setSourceImage(c.sourceImage)
+    setChosen(index)
+    setErrorMessage('')
+  }
+
+  // 구매 내역을 읽은 결과: 1개면 바로 채우고, 여러 개면 고르게 한다. 찾은 개수를 돌려준다.
+  const handleParsed = (result: ParsedPurchase, cropLine?: ReadResult['cropLine']) => {
+    const existingNames = existing.map((p) => p.name)
+    const list: Candidate[] = result.items.map((item) => {
+      const fixedName = correctName(item.name, existingNames) // 띄어쓰기·비슷한 글자 오타 고치기
+      const guess = guessProduct(fixedName)
+      return {
+        name: fixedName,
+        category: guess.category,
+        expectedDays: guess.days,
+        quantity: item.quantity,
+        purchasedAt: result.date ?? getTodayString(),
+        match: findSimilarProduct(fixedName, existing),
+        sourceImage: cropLine?.(item.lineIndex) ?? null,
+      }
+    })
+    setCandidates(list.length > 1 ? list : [])
+    setChosen(null)
+    if (list.length === 1) applyCandidate(list[0], null)
+    return list.length
+  }
+
+  // 이미 등록된 물건에 구매 기록만 추가 ([샀어요]와 같은 효과)
+  const handleAddToExisting = async (product: ExistingProduct) => {
+    setErrorMessage('')
+    if (quantity < 1) {
+      setErrorMessage('수량은 1 이상이어야 해요.')
+      return
+    }
+    if (!purchasedAt) {
+      setErrorMessage('산 날짜를 골라 주세요.')
+      return
+    }
+
+    setSaving(true)
+    const supabase = createClient()
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError || !userData.user) {
+      setErrorMessage('로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.')
+      setSaving(false)
+      return
+    }
+
+    const { error: saveError } = await registerProducts(supabase, [
+      { product_id: product.id, quantity, purchased_at: purchasedAt },
+    ])
+    if (saveError) {
+      setErrorMessage(`기록하지 못했어요. 다시 시도해 주세요. (${saveError.message})`)
+      setSaving(false)
+      return
+    }
+    router.push('/dashboard')
   }
 
   const handleSave = async () => {
+    if (match && useExisting) {
+      await handleAddToExisting(match)
+      return
+    }
     setErrorMessage('')
 
     if (!name.trim()) {
@@ -214,6 +327,36 @@ export default function NewProductPage() {
           </div>
         </section>
 
+        {/* 구매 내역으로 채우기 (처음에는 접혀 있음) */}
+        <PurchaseImport onParsed={handleParsed} target="form" collapsible />
+
+        {/* 읽은 물건이 여러 개면 하나 고르기 */}
+        {candidates.length > 1 && (
+          <section className={`${cardClass} flex flex-col gap-3`}>
+            <FieldLabel label="읽은 물건" hint="등록할 물건을 하나 골라 주세요" />
+            <div className="flex flex-wrap gap-2">
+              {candidates.map((c, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => applyCandidate(c, i)}
+                  aria-pressed={chosen === i}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(chosen === i)}`}
+                >
+                  {getProductEmoji(c.name, c.category)} {c.name} · {c.quantity}개
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-ink/50">
+              모두 등록하려면{' '}
+              <Link href="/products/bulk" className="font-semibold text-tide underline underline-offset-2">
+                여러 개 한 번에 등록
+              </Link>
+              에서 같은 사진이나 글자로 다시 읽어 주세요.
+            </p>
+          </section>
+        )}
+
         {/* 물건 정보: 넓은 화면은 2열 */}
         <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <label className="flex flex-col gap-2">
@@ -224,7 +367,45 @@ export default function NewProductPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            {sourceImage && (
+              <span className="flex items-start gap-2">
+                <span className="shrink-0 text-sm text-ink/50">사진 원본</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={sourceImage}
+                  alt="이 물건을 읽은 사진 부분"
+                  className="max-h-12 max-w-full rounded border border-ink/10 bg-white object-contain"
+                />
+              </span>
+            )}
           </label>
+
+          {match && (
+            <div className="flex flex-col gap-2 rounded-lg border border-tide/30 bg-tide/5 p-3 text-sm md:col-span-2 md:flex-row md:items-center md:justify-between">
+              <span>
+                이미 등록된 <strong>‘{match.name}’</strong> 물건과 이름이 비슷해요.
+                {useExisting && ' 아래 산 날짜와 개수로 구매 기록만 추가하고, 다른 칸은 쓰지 않아요.'}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUseExisting(true)}
+                  aria-pressed={useExisting}
+                  className={`rounded-full px-3 py-1.5 ${choiceClass(useExisting)}`}
+                >
+                  기존 물건에 샀어요 기록 추가
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUseExisting(false)}
+                  aria-pressed={!useExisting}
+                  className={`rounded-full px-3 py-1.5 ${choiceClass(!useExisting)}`}
+                >
+                  새 물건으로 등록
+                </button>
+              </div>
+            </div>
+          )}
 
           <label className="flex flex-col gap-2">
             <FieldLabel label="구매처 링크" hint="선택" />
@@ -365,7 +546,13 @@ export default function NewProductPage() {
             disabled={saving}
             className="w-full rounded-full bg-ink py-4 font-semibold text-white disabled:opacity-50 md:w-auto md:px-12 md:py-3"
           >
-            {saving ? '등록하는 중...' : '등록하기'}
+            {match && useExisting
+              ? saving
+                ? '기록하는 중...'
+                : '샀어요 기록 추가하기'
+              : saving
+                ? '등록하는 중...'
+                : '등록하기'}
           </button>
         </div>
       </div>

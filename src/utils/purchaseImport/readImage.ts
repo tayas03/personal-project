@@ -7,21 +7,57 @@ const MAX_SIDE = 2400 // 너무 큰 사진은 줄여서 읽는 시간을 줄임
 
 export type ReadProgress = { stage: 'loading' | 'reading'; percent: number }
 
-// 사진을 회색조 canvas로 바꾼다. 브라우저가 그릴 때 사진 방향(EXIF)을 맞춰 준다.
-async function prepareImage(file: File) {
+// 사진에서 읽을 부분. 사진 전체 너비·높이에 대한 비율(0~1)이다. 없으면 사진 전체를 읽는다.
+export type ReadArea = { x: number; y: number; w: number; h: number }
+
+// 밝은 곳과 어두운 곳의 차이가 이보다 작으면 흐릿한 사진으로 보고 대비를 높인다 (0~255)
+// 화면 캡처처럼 이미 깨끗한 사진은 손대면 오히려 덜 정확해서, 흐릿할 때만 한다.
+const DULL_RANGE = 170
+
+// 회색조 값(0~255) 중 아래·위 1%를 뺀 범위를 0~255로 늘린다. 흐릿한 사진이 아니면 그대로 둔다.
+function stretchContrastIfDull(px: Uint8ClampedArray) {
+  const histogram = new Array<number>(256).fill(0)
+  for (let i = 0; i < px.length; i += 4) histogram[px[i]]++
+  const total = px.length / 4
+  const percentile = (p: number) => {
+    let sum = 0
+    for (let v = 0; v < 256; v++) {
+      sum += histogram[v]
+      if (sum >= total * p) return v
+    }
+    return 255
+  }
+  const low = percentile(0.01)
+  const high = percentile(0.99)
+  if (high - low >= DULL_RANGE || high <= low) return
+
+  for (let i = 0; i < px.length; i += 4) {
+    const v = Math.min(255, Math.max(0, ((px[i] - low) * 255) / (high - low)))
+    px[i] = px[i + 1] = px[i + 2] = v
+  }
+}
+
+// 사진(고른 부분만)을 회색조 canvas로 바꾼다. 브라우저가 그릴 때 사진 방향(EXIF)을 맞춰 준다.
+async function prepareImage(file: File, area?: ReadArea) {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
 
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+    const a = area ?? { x: 0, y: 0, w: 1, h: 1 }
+    const sx = Math.round(a.x * img.naturalWidth)
+    const sy = Math.round(a.y * img.naturalHeight)
+    const sw = Math.max(1, Math.round(a.w * img.naturalWidth))
+    const sh = Math.max(1, Math.round(a.h * img.naturalHeight))
+
+    const scale = Math.min(1, MAX_SIDE / Math.max(sw, sh))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.naturalWidth * scale)
-    canvas.height = Math.round(img.naturalHeight * scale)
+    canvas.width = Math.round(sw * scale)
+    canvas.height = Math.round(sh * scale)
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('canvas를 쓸 수 없어요')
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
 
     // 회색조로 바꾸면 영수증 글자를 조금 더 잘 읽는다
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
@@ -30,6 +66,7 @@ async function prepareImage(file: File) {
       const gray = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
       px[i] = px[i + 1] = px[i + 2] = gray
     }
+    stretchContrastIfDull(px)
     ctx.putImageData(data, 0, 0)
     return canvas
   } finally {
@@ -96,9 +133,10 @@ export type ReadResult = {
 
 export async function readImageText(
   file: File,
-  onProgress?: (p: ReadProgress) => void
+  onProgress?: (p: ReadProgress) => void,
+  area?: ReadArea
 ): Promise<ReadResult> {
-  const image = await prepareImage(file)
+  const image = await prepareImage(file, area)
 
   // 글자 인식 프로그램은 필요할 때만 불러옴 (처음 화면이 무거워지지 않게)
   const { createWorker } = await import('tesseract.js')
