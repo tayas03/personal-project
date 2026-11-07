@@ -11,12 +11,19 @@ import {
   removeSampleProducts,
   REMOVE_SAMPLES_CONFIRM,
 } from '@/utils/sampleProducts'
-import { getEmailReminders, setEmailReminders } from '@/utils/userSettings'
+import {
+  getUserSettings,
+  hourLabel,
+  REMINDER_HOURS,
+  setEmailReminders,
+  setReminderHour,
+  type UserSettings,
+} from '@/utils/userSettings'
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
 // - 넓은 화면(md 이상): 로고 + 탭(대시보드, 물건 등록, 선택된 탭 밑줄) + [내 계정]
-// 계정 메뉴: 이메일, 메일 알림 켜기/끄기, [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
+// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
 type NavKey = 'dashboard' | 'new'
 
@@ -43,9 +50,10 @@ export default function TopNav({
   // 예시 물건 개수: 'loading' = 확인 중, 'error' = 확인 실패
   const [sampleCount, setSampleCount] = useState<number | 'loading' | 'error'>('loading')
   const [sampleBusy, setSampleBusy] = useState(false)
-  // 메일 알림 받기: 'loading' = 확인 중, 'error' = 확인 실패
-  const [mailOn, setMailOn] = useState<boolean | 'loading' | 'error'>('loading')
+  // 메일 알림 설정: 'loading' = 확인 중, 'error' = 확인 실패
+  const [settings, setSettings] = useState<UserSettings | 'loading' | 'error'>('loading')
   const [mailBusy, setMailBusy] = useState(false)
+  const mailOn = typeof settings === 'object' ? settings.emailReminders : null
 
   useEffect(() => {
     createClient()
@@ -63,8 +71,8 @@ export default function TopNav({
     countSampleProducts(createClient(), userId).then((count) =>
       setSampleCount(count === null ? 'error' : count)
     )
-    setMailOn('loading')
-    getEmailReminders(createClient(), userId).then((on) => setMailOn(on === null ? 'error' : on))
+    setSettings('loading')
+    getUserSettings(createClient(), userId).then((s) => setSettings(s ?? 'error'))
   }, [menuOpen, userId])
 
   // Esc 키로 메뉴 닫기
@@ -99,8 +107,8 @@ export default function TopNav({
 
   // 메일 알림 켜기/끄기 (메뉴는 닫지 않음)
   const handleMailToggle = async () => {
-    if (!userId || typeof mailOn !== 'boolean') return
-    const next = !mailOn
+    if (!userId || typeof settings !== 'object') return
+    const next = !settings.emailReminders
     setMailBusy(true)
     const message = await setEmailReminders(createClient(), userId, next)
     setMailBusy(false)
@@ -108,7 +116,20 @@ export default function TopNav({
       alert(`메일 알림 설정을 바꾸지 못했어요: ${message}`)
       return
     }
-    setMailOn(next)
+    setSettings({ ...settings, emailReminders: next })
+  }
+
+  // 알림 시간 바꾸기 (메뉴는 닫지 않음)
+  const handleHourChange = async (hour: number) => {
+    if (!userId || typeof settings !== 'object') return
+    setMailBusy(true)
+    const message = await setReminderHour(createClient(), userId, hour)
+    setMailBusy(false)
+    if (message) {
+      alert(`알림 시간을 바꾸지 못했어요: ${message}`)
+      return
+    }
+    setSettings({ ...settings, reminderHour: hour })
   }
 
   const handleLogout = async () => {
@@ -179,18 +200,18 @@ export default function TopNav({
                   role="switch"
                   aria-checked={mailOn === true}
                   onClick={handleMailToggle}
-                  disabled={typeof mailOn !== 'boolean' || mailBusy}
+                  disabled={mailOn === null || mailBusy}
                   className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-mist disabled:text-ink/50 disabled:hover:bg-transparent"
                 >
                   <span className="flex flex-col">
                     <span>메일 알림 받기</span>
                     <span className="text-xs text-ink/50">
-                      {mailOn === 'loading'
+                      {settings === 'loading'
                         ? '확인 중...'
-                        : mailOn === 'error'
+                        : settings === 'error'
                           ? '확인하지 못했어요'
-                          : mailOn
-                            ? '매일 오전 9시에 알려드려요'
+                          : settings.emailReminders
+                            ? `매일 ${hourLabel(settings.reminderHour)}에 알려드려요`
                             : '메일을 보내지 않아요'}
                     </span>
                   </span>
@@ -208,6 +229,26 @@ export default function TopNav({
                     />
                   </span>
                 </button>
+                {typeof settings === 'object' && settings.emailReminders && (
+                  <label className="flex items-center justify-between gap-3 px-3 pb-2 text-sm">
+                    <span className="text-ink/70">알림 시간</span>
+                    <select
+                      value={settings.reminderHour}
+                      onChange={(e) => handleHourChange(Number(e.target.value))}
+                      disabled={mailBusy}
+                      className="rounded-lg border border-ink/15 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-tide focus:ring-2 focus:ring-tide/20 disabled:text-ink/50"
+                    >
+                      {/* 예전에 고른 시간이 목록에 없어도 보이게 */}
+                      {[...new Set([...REMINDER_HOURS, settings.reminderHour])]
+                        .sort((a, b) => a - b)
+                        .map((h) => (
+                          <option key={h} value={h}>
+                            {hourLabel(h)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
                 <button
                   onClick={handleSamples}
                   disabled={typeof sampleCount !== 'number' || sampleBusy}

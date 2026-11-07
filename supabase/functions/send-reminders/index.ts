@@ -32,6 +32,24 @@ function todayKST() {
   return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
+// 한국 시간 기준 지금 몇 시인지 (0~23)
+function hourKST() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCHours()
+}
+
+// 알림 시간 기본값과 글자 (웹사이트 src/utils/userSettings.ts와 같음)
+const DEFAULT_REMINDER_HOUR = 9
+
+function hourLabel(hour: number) {
+  if (hour === 0) return '밤 12시'
+  if (hour < 6) return `새벽 ${hour}시`
+  if (hour < 12) return `오전 ${hour}시`
+  if (hour === 12) return '낮 12시'
+  if (hour < 18) return `오후 ${hour - 12}시`
+  if (hour < 21) return `저녁 ${hour - 12}시`
+  return `밤 ${hour - 12}시`
+}
+
 // 1개를 며칠 쓰는지 (웹사이트의 restock.ts와 같은 계산)
 function getCycleDays(product: Product, sorted: Purchase[]) {
   if (sorted.length < 2) return product.expected_days
@@ -124,14 +142,14 @@ function mailButton(href: string, label: string, primary: boolean) {
   return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 6px 6px 0;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;${look}">${label}</a>`
 }
 
-function buildEmail(items: MailItem[], appUrl: string) {
+function buildEmail(items: MailItem[], appUrl: string, hour: number) {
   const list = [...items].sort((a, b) => a.daysLeft - b.daysLeft) // 급한 것부터
   const firstName = list[0].product.name
   const subject =
     list.length === 1
       ? `[RefillMe] ${firstName}, 곧 다시 살 때예요`
       : `[RefillMe] ${firstName} 외 ${list.length - 1}개, 곧 다시 살 때예요`
-  const footerText = '[샀어요]나 [아직 남았어요]를 누르기 전까지 매일 오전 9시에 알려드려요.'
+  const footerText = `[샀어요]나 [아직 남았어요]를 누르기 전까지 매일 ${hourLabel(hour)}에 알려드려요.`
 
   const cards = list
     .map(({ product, nextDate, daysLeft }) => {
@@ -245,19 +263,26 @@ Deno.serve(async (req) => {
     return Response.json({ error: error.message }, { status: 500 })
   }
 
-  // 계정 메뉴에서 메일 알림을 끈 사용자 (user_settings에 줄이 없으면 받는 것으로 봄)
-  // 설정을 읽지 못해도 알림은 보낸다 (설정 때문에 알림 전체가 멈추지 않게)
-  const { data: offRows, error: settingsError } = await supabase
+  // 사용자 설정: 메일 알림을 껐는지, 몇 시에 받을지 (user_settings에 줄이 없으면 받음, 오전 9시)
+  // 설정을 읽지 못해도 알림은 기본값으로 보낸다 (설정 때문에 알림 전체가 멈추지 않게)
+  const { data: settingRows, error: settingsError } = await supabase
     .from('user_settings')
-    .select('user_id')
-    .eq('email_reminders', false)
-  const mailOff = new Set((offRows ?? []).map((r: { user_id: string }) => r.user_id))
+    .select('user_id, email_reminders, reminder_hour')
+  type SettingRow = { user_id: string; email_reminders: boolean; reminder_hour: number | null }
+  const settings = new Map(((settingRows ?? []) as SettingRow[]).map((r) => [r.user_id, r]))
+  const mailOff = new Set([...settings.values()].filter((r) => !r.email_reminders).map((r) => r.user_id))
+  const reminderHour = (userId: string) => settings.get(userId)?.reminder_hour ?? DEFAULT_REMINDER_HOUR
+
+  // Cron이 매시 정각에 부른다. 고른 시간이 지났고 오늘 아직 안 보낸 사람에게 보낸다.
+  // (어떤 시간에 실행이 실패해도 다음 정각에 보냄, 오늘 보냈는지는 last_notified_at으로 확인)
+  const nowHour = hourKST()
 
   // 사용자별로 알릴 제품 모으기
   const byUser = new Map<string, MailItem[]>()
 
   for (const product of (products ?? []) as Product[]) {
     if (mailOff.has(product.user_id)) continue
+    if (nowHour < reminderHour(product.user_id)) continue // 아직 고른 시간이 아님
 
     const schedule = getSchedule(product)
     if (!schedule) continue
@@ -288,7 +313,7 @@ Deno.serve(async (req) => {
       continue
     }
 
-    const { subject, html, text } = buildEmail(items, appUrl)
+    const { subject, html, text } = buildEmail(items, appUrl, reminderHour(userId))
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -321,6 +346,7 @@ Deno.serve(async (req) => {
 
   return Response.json({
     today,
+    hour: nowHour,
     users: byUser.size,
     mailOff: mailOff.size,
     settingsError: settingsError?.message ?? null,
