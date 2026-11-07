@@ -226,12 +226,12 @@ flowchart LR
 | --- | --- |
 | 함수 이름 | 화면 표시 이름 `send-reminders`, 실제 주소(slug) `rapid-service` |
 | 코드 | Supabase 대시보드에 배포된 코드가 실제로 돌아간다. 저장소의 `supabase/functions/send-reminders/index.ts`는 사본이다 |
-| 예약 작업 | Supabase Cron `daily-reminders`, `0 0 * * *` (UTC 0시 = 한국 시간 오전 9시), POST |
+| 예약 작업 | Supabase Cron `daily-reminders`, `0 0 * * *` (UTC 0시 = 한국 시간 오전 9시), POST, 응답 대기 시간 30초(`timeout_milliseconds := 30000`) |
 | 발신 주소 | Resend 테스트 주소 `onboarding@resend.dev` |
 
 실행 순서는 다음과 같다.
 
-1. Cron이 매일 UTC 0시에 함수를 부른다. 요청에는 `x-cron-secret` 헤더가 들어 있다.
+1. Cron이 매일 UTC 0시에 함수를 부른다. 요청에는 `x-cron-secret` 헤더가 들어 있다. 함수가 처음 켜지는 시간까지 있어 5초를 넘길 수 있으므로 응답을 30초까지 기다린다. 실행 결과는 `net._http_response`에 남는다.
 2. 함수는 헤더가 `CRON_SECRET`과 같은지 확인하고, 다르면 401 `unauthorized`로 끝낸다.
 3. 관리자 권한 키로 모든 물건(예시 물건 `is_sample = true`는 빼고)과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
 4. 알림 날짜가 지났고, `last_notified_at`이 없거나 알림 날짜보다 이전인 물건만 고른다.

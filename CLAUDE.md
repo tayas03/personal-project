@@ -132,7 +132,8 @@
 
 - Edge Function: 화면 표시 이름은 `send-reminders`, 실제 주소(slug)는 `rapid-service`. 코드 사본은 `supabase/functions/send-reminders/index.ts`에 있다. 실제로 돌아가는 건 Supabase 대시보드에 배포된 코드라서, 이 파일을 고치면 사용자가 대시보드 Code 탭에 붙여넣고 Deploy해야 반영된다. 대시보드에서 고쳤다면 이 파일도 맞춘다.
 - 이 함수는 Deno에서 돌아가서 웹사이트 검사 대상이 아니다. `tsconfig.json`의 `exclude`와 `eslint.config.mjs`의 `ignores`에 `supabase`를 넣어 두었다. 빼면 `npm run build`가 실패한다.
-- Cron `daily-reminders`: `0 0 * * *`(UTC, 한국 시간 오전 9시)에 POST, 헤더 `x-cron-secret`.
+- Cron `daily-reminders`: `0 0 * * *`(UTC, 한국 시간 오전 9시)에 POST, 헤더 `x-cron-secret`. 응답 대기 시간 `timeout_milliseconds := 30000`(30초). 기본 5초로는 함수가 끝나기 전에 끊겨 메일이 안 갔다(2026-11-07에 SQL `cron.alter_job`으로 바꿈, 대시보드 Cron 화면은 5초까지만 설정 가능).
+- Cron 실행 결과 확인: SQL Editor에서 `select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 3;`
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
 - 알림 대상: 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 `last_notified_at`이 알림 날짜보다 이전이거나 없는 물건. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
@@ -170,6 +171,7 @@
 | `new row violates row-level security policy` | 오래 열어둔 탭에서 세션이 사라짐 → 새로고침 후 재로그인 |
 | 로그인 후 `localhost:3000`으로 이동 | Supabase Site URL·Redirect URLs 설정 문제 |
 | 사이트가 안 열림 (`ERR_CONNECTION_REFUSED`) | 개발 서버가 꺼졌거나 VS Code 연결이 끊김 |
+| 알림 메일이 안 옴, `net._http_response`의 `status_code`가 NULL | Cron 응답 대기 시간 초과(`timed_out` true) → `timeout_milliseconds`를 30000으로 |
 | 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 안 함 (`git status -sb`에 `[ahead N]`) |
 
 ## 앞으로 할 일
