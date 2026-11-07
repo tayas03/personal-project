@@ -136,7 +136,7 @@
 - Cron 실행 결과 확인: SQL Editor에서 `select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 3;`
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
-- 알림 대상: 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 `last_notified_at`이 알림 날짜보다 이전이거나 없는 물건. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
+- 알림 대상: 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. [샀어요]·[아직 남았어요]를 누를 때까지 매일 오전 9시에 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
 - Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
 - 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.
 

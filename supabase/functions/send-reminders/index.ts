@@ -108,10 +108,9 @@ Deno.serve(async (req) => {
     if (!schedule) continue
 
     const isDue = todayDay >= schedule.remindDay
-    // 이번 알림 날짜 이후에 이미 보냈으면 건너뜀 (같은 메일 반복 방지)
+    // [샀어요]·[아직 남았어요]를 누를 때까지 매일 보낸다. 오늘 이미 보냈으면 건너뜀 (하루에 두 번 실행돼도 한 번만)
     const alreadyNotified =
-      product.last_notified_at !== null &&
-      toDay(product.last_notified_at) >= schedule.remindDay
+      product.last_notified_at !== null && toDay(product.last_notified_at) >= todayDay
 
     if (!isDue || alreadyNotified) continue
 
