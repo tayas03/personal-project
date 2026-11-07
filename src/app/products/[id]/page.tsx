@@ -17,6 +17,8 @@ import ProductThumb from '@/components/ProductThumb'
 import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
+import { formatWon, parsePrice, priceProblem } from '@/utils/money'
+import PriceInput from '@/components/PriceInput'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -24,6 +26,7 @@ type PurchaseRow = {
   id: string
   purchased_at: string
   quantity: number
+  price: number | null // 낸 돈 전체(원), 없으면 null
 }
 
 function formatMonthDay(dateStr: string) {
@@ -37,12 +40,15 @@ function formatFullDate(dateStr: string) {
 }
 
 // 구매 기록 입력 확인. 문제가 있으면 안내 문구, 없으면 null
-function purchaseProblem(date: string, quantity: number) {
+function purchaseProblem(date: string, quantity: number, price: number | null) {
   if (!date) return '산 날짜를 골라 주세요.'
   if (date > getTodayString()) return '산 날짜는 오늘보다 늦을 수 없어요.'
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return '개수는 1~99로 넣어 주세요.'
-  return null
+  return priceProblem(price)
 }
+
+// 저장된 가격 → 입력 칸 글자 (예: 8490 → '8,490')
+const priceToText = (price: number | null) => (price === null ? '' : price.toLocaleString('ko-KR'))
 
 const sortPurchases = (list: PurchaseRow[]) =>
   [...list].sort((a, b) => b.purchased_at.localeCompare(a.purchased_at)) // 최근 것부터
@@ -75,9 +81,11 @@ export default function ProductDetailPage() {
   const [editingId, setEditingId] = useState<string | null>(null) // 고치는 중인 기록
   const [editDate, setEditDate] = useState('')
   const [editQuantity, setEditQuantity] = useState(1)
+  const [editPrice, setEditPrice] = useState('')
   const [adding, setAdding] = useState(false) // [+ 지난 구매 추가] 입력 줄을 열었는지
   const [addDate, setAddDate] = useState('')
   const [addQuantity, setAddQuantity] = useState(1)
+  const [addPrice, setAddPrice] = useState('')
   const [historyBusy, setHistoryBusy] = useState(false)
   const [historyNote, setHistoryNote] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -97,7 +105,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity, price)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -137,7 +145,7 @@ export default function ProductDetailPage() {
   const reloadPurchases = async () => {
     const { data, error } = await createClient()
       .from('purchases')
-      .select('id, purchased_at, quantity')
+      .select('id, purchased_at, quantity, price')
       .eq('product_id', productId)
     if (error) {
       setHistoryNote({ ok: false, text: `구매 기록을 불러오지 못했어요: ${error.message}` })
@@ -257,13 +265,15 @@ export default function ProductDetailPage() {
     setEditingId(purchase.id)
     setEditDate(purchase.purchased_at)
     setEditQuantity(purchase.quantity)
+    setEditPrice(priceToText(purchase.price))
     setHistoryNote(null)
   }
 
   // 구매 기록 고치기 저장
   const handleUpdatePurchase = async () => {
     if (!editingId) return
-    const problem = purchaseProblem(editDate, editQuantity)
+    const price = parsePrice(editPrice)
+    const problem = purchaseProblem(editDate, editQuantity, price)
     if (problem) {
       setHistoryNote({ ok: false, text: problem })
       return
@@ -271,7 +281,7 @@ export default function ProductDetailPage() {
     setHistoryBusy(true)
     const { error } = await createClient()
       .from('purchases')
-      .update({ purchased_at: editDate, quantity: editQuantity })
+      .update({ purchased_at: editDate, quantity: editQuantity, price })
       .eq('id', editingId)
     if (error) {
       setHistoryNote({ ok: false, text: `구매 기록을 고치지 못했어요: ${error.message}` })
@@ -288,12 +298,14 @@ export default function ProductDetailPage() {
     setAdding(true)
     setAddDate(getTodayString())
     setAddQuantity(1)
+    setAddPrice('')
     setHistoryNote(null)
   }
 
   // 지난 구매 기록 추가
   const handleAddPurchase = async () => {
-    const problem = purchaseProblem(addDate, addQuantity)
+    const price = parsePrice(addPrice)
+    const problem = purchaseProblem(addDate, addQuantity, price)
     if (problem) {
       setHistoryNote({ ok: false, text: problem })
       return
@@ -311,6 +323,7 @@ export default function ProductDetailPage() {
       user_id: userData.user.id,
       purchased_at: addDate,
       quantity: addQuantity,
+      price,
     })
     if (error) {
       setHistoryNote({ ok: false, text: `구매 기록을 추가하지 못했어요: ${error.message}` })
@@ -564,10 +577,12 @@ export default function ProductDetailPage() {
               title="지난 구매 추가"
               date={addDate}
               quantity={addQuantity}
+              price={addPrice}
               busy={historyBusy}
               saveLabel="추가"
               onDate={setAddDate}
               onQuantity={setAddQuantity}
+              onPrice={setAddPrice}
               onSave={handleAddPurchase}
               onCancel={() => setAdding(false)}
             />
@@ -591,10 +606,12 @@ export default function ProductDetailPage() {
                     title="구매 기록 고치기"
                     date={editDate}
                     quantity={editQuantity}
+                    price={editPrice}
                     busy={historyBusy}
                     saveLabel="저장"
                     onDate={setEditDate}
                     onQuantity={setEditQuantity}
+                    onPrice={setEditPrice}
                     onSave={handleUpdatePurchase}
                     onCancel={() => setEditingId(null)}
                   />
@@ -606,7 +623,9 @@ export default function ProductDetailPage() {
                 >
                   <span>
                     {formatFullDate(p.purchased_at)}
-                    <span className="ml-2 text-ink/50">{p.quantity}개</span>
+                    <span className="ml-2 text-ink/50">
+                      {p.quantity}개{p.price !== null && ` · ${formatWon(p.price)}`}
+                    </span>
                   </span>
                   <span className="flex shrink-0 gap-1">
                     <button
@@ -664,25 +683,29 @@ export default function ProductDetailPage() {
   )
 }
 
-// 구매 기록 입력 줄 (고치기·추가하기 공용): 산 날짜, 개수, [저장/추가], [취소]
+// 구매 기록 입력 줄 (고치기·추가하기 공용): 산 날짜, 개수, 낸 돈(선택), [저장/추가], [취소]
 function PurchaseEditor({
   title,
   date,
   quantity,
+  price,
   busy,
   saveLabel,
   onDate,
   onQuantity,
+  onPrice,
   onSave,
   onCancel,
 }: {
   title: string
   date: string
   quantity: number
+  price: string
   busy: boolean
   saveLabel: string
   onDate: (value: string) => void
   onQuantity: (value: number) => void
+  onPrice: (value: string) => void
   onSave: () => void
   onCancel: () => void
 }) {
@@ -714,6 +737,10 @@ function PurchaseEditor({
             <span className="text-sm text-ink/60">개</span>
           </span>
         </label>
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-ink/60">낸 돈 (선택)</span>
+          <PriceInput value={price} onChange={onPrice} className="w-44" />
+        </div>
         <span className="flex gap-2">
           <button
             type="button"

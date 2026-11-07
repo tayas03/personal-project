@@ -3,7 +3,8 @@
 // 완벽하게 읽는 것이 목표가 아니라, 여러 개 등록 화면의 목록을 미리 채워서 입력을 줄이는 것이 목표다.
 
 // lineIndex: 읽은 글자에서 몇 번째 줄(0부터)에서 나온 품목인지. 사진이면 그 줄의 원본 조각을 보여줄 때 쓴다.
-export type ParsedItem = { name: string; quantity: number; lineIndex: number }
+// price: 그 품목에 낸 돈 전체(원). 못 찾으면 null
+export type ParsedItem = { name: string; quantity: number; lineIndex: number; price: number | null }
 export type ParsedPurchase = { date: string | null; items: ParsedItem[] }
 
 // 이 낱말이 들어 있는 줄은 품목이 아니라고 보고 건너뛴다 (띄어쓰기 없이 비교)
@@ -105,6 +106,19 @@ const SPEC_START = /^\d+(\.\d+)?\s*(롤|m|ml|mL|ML|L|l|g|kg|입|개입|매|팩|�
 // 숫자 뒤에 띄어 읽힌 단위 칸 (예: '18 개'의 '개')
 const UNIT_TOKEN = /^(개|롤|입|개입|매|팩|정|캡슐|포|병|캔|ml|mL|L|l|g|kg|m)[,.]?$/
 
+// 가격으로 볼 숫자: 쉼표가 있거나(8,490), '원'이 붙었거나(500원), 네 자리 이상(8490). '500'(ml일 수도 있음)은 아님
+const PRICE_VALUE = /^(\d{1,3}(,\d{3})+|\d+(?=원)|\d{4,})원?$/
+const toPrice = (t: string) => Number(t.replace(/[,원]/g, ''))
+
+// 줄에 있는 가격 중 마지막 것 (영수증은 단가 → 개수 → 금액 순서라 마지막이 낸 돈). 없으면 null
+function linePrice(line: string) {
+  const prices = line
+    .replace(/(\d)\s+원/g, '$1원')
+    .split(/[\s·]+/)
+    .filter((t) => PRICE_VALUE.test(t))
+  return prices.length > 0 ? toPrice(prices[prices.length - 1]) : null
+}
+
 const isNumberToken = (t: string) => /^[\d,.]+(원)?$/.test(t)
 const isPriceToken = (t: string) => /^\d{1,3}(,\d{3})+(원)?$/.test(t) || /^\d{3,}(원)?$/.test(t)
 const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length
@@ -170,7 +184,9 @@ function parseLine(raw: string) {
   }
 
   line = nameTokens.join(' ').replace(/[,·/\s]+$/, '').trim()
-  return { name: line, quantity }
+  // 이름 뒤 숫자들 중 마지막 가격을 낸 돈으로 본다
+  const price = linePrice(restTokens.join(' '))
+  return { name: line, quantity, price }
 }
 
 export function parsePurchaseText(text: string, today: string): ParsedPurchase {
@@ -199,6 +215,13 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
   function readLine(raw: string, lineIndex: number): 'item' | 'continued' | 'other' {
     const last = items[items.length - 1]
 
+    // 가격만 있는 줄 (예: '8,960'): 품목 바로 뒤 몇 줄 안이면 그 품목의 낸 돈 (마지막 것이 금액이라 덮어씀)
+    if (isPriceOnlyLine(raw)) {
+      const value = linePrice(raw)
+      if (last && value !== null && sinceItem <= 3) last.price = value
+      return 'other'
+    }
+
     // 숫자만 있는 줄 (예: '2'): 이름 → 가격 → 개수, 또는 이름 → 개수 → 가격 순서로 줄이 나뉜 영수증의 개수
     if (/^\d{1,2}$/.test(raw)) {
       const nextLine = allLines.slice(lineIndex + 1).find(Boolean) ?? ''
@@ -225,13 +248,17 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
       return 'continued'
     }
 
-    const { name, quantity } = parseLine(raw)
+    const { name, quantity, price } = parseLine(raw)
 
     // 한글이 2글자 미만이면 품목으로 보지 않음 (가격 줄, 사진 속 영문 'PEPSI' 등)
-    // 대신 개수 줄인지 확인 (예: '15,900 원 1 개')
+    // 대신 개수·가격 줄인지 확인 (예: '15,900 원 1 개' → 개수 1, 낸 돈 15,900)
     if (hangulCount(name) < 2) {
-      const q = isQuantityLine(raw) ? findQuantity(raw) : null
-      if (q && items.length > 0) items[items.length - 1].quantity = q
+      if (isQuantityLine(raw) && last) {
+        const q = findQuantity(raw)
+        if (q) last.quantity = q
+        const value = linePrice(raw)
+        if (value !== null && sinceItem <= 3) last.price = value
+      }
       return 'other'
     }
 
@@ -244,7 +271,7 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
       return 'other'
     }
 
-    items.push({ name: name.slice(0, 60), quantity: quantity ?? 1, lineIndex })
+    items.push({ name: name.slice(0, 60), quantity: quantity ?? 1, lineIndex, price })
     return 'item'
   }
 
@@ -253,8 +280,11 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
   for (const item of items) {
     const key = item.name.replace(/\s/g, '')
     const same = merged.find((m) => m.name.replace(/\s/g, '') === key)
-    if (same) same.quantity = Math.min(99, same.quantity + item.quantity)
-    else merged.push({ ...item })
+    if (same) {
+      same.quantity = Math.min(99, same.quantity + item.quantity)
+      // 가격은 둘 다 있을 때만 더한다 (하나라도 모르면 합계도 모름)
+      same.price = same.price !== null && item.price !== null ? same.price + item.price : null
+    } else merged.push({ ...item })
   }
 
   return { date, items: merged }

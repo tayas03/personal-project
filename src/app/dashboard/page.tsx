@@ -23,6 +23,8 @@ import ProductThumb from '@/components/ProductThumb'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import { HeadlineSkeleton, ProductCardSkeleton } from '@/components/LoadingSkeleton'
+import BoughtDialog from '@/components/BoughtDialog'
+import { formatWon } from '@/utils/money'
 
 type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
@@ -84,6 +86,7 @@ export default function DashboardPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('') // 물건 이름 찾기
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null) // null이면 전체 분류
+  const [boughtTarget, setBoughtTarget] = useState<ProductWithPurchases | null>(null) // [샀어요] 입력 창을 연 물건
   const [errorMessage, setErrorMessage] = useState('')
   const [savedCount, setSavedCount] = useState(0) // 여러 개 등록 뒤 "N개를 저장했어요"
 
@@ -100,7 +103,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity)'
+        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price)'
       )
 
     if (error) {
@@ -143,16 +146,13 @@ export default function DashboardPage() {
   }, [])
 
   // [샀어요]: 오늘 날짜로 구매 기록 추가
-  const handleBought = async (product: ProductWithPurchases) => {
-    if (!userId) return
+  // [샀어요]: 개수와 낸 돈을 묻는 입력 창을 연다
+  const handleBought = (product: ProductWithPurchases) => setBoughtTarget(product)
 
-    const answer = window.prompt(`${product.name}을(를) 몇 개 샀나요?`, '1')
-    if (answer === null) return
-    const quantity = Number(answer)
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      alert('1 이상의 숫자로 입력해 주세요.')
-      return
-    }
+  // 입력 창에서 [기록하기]: 오늘 날짜로 구매 기록 추가, 알림 미루기 해제
+  const recordBought = async (quantity: number, price: number | null) => {
+    const product = boughtTarget
+    if (!userId || !product) return
 
     setBusyId(product.id)
     setErrorMessage('')
@@ -163,17 +163,20 @@ export default function DashboardPage() {
       product_id: product.id,
       purchased_at: getTodayString(),
       quantity,
+      price,
     })
 
     if (error) {
       setErrorMessage(`구매 기록을 저장하지 못했어요: ${error.message}`)
       setBusyId(null)
+      setBoughtTarget(null)
       return
     }
 
     await supabase.from('products').update({ snoozed_until: null }).eq('id', product.id)
     await loadProducts()
     setBusyId(null)
+    setBoughtTarget(null)
   }
 
   // [아직 남았어요]: 알림을 며칠 뒤로 미룸
@@ -237,6 +240,7 @@ export default function DashboardPage() {
     setCategoryFilter(null)
   }
   const emptyText = (text: string) => (searching ? '찾는 조건에 맞는 물건이 없어요.' : text)
+  const spending = getMonthlySpending(rows)
   const sampleCount = rows.filter((r) => r.product.is_sample).length
 
   const headline =
@@ -334,6 +338,9 @@ export default function DashboardPage() {
           <EmptyState busy={sampleBusy} onAddSamples={handleAddSamples} />
         ) : (
           <>
+            {/* 이번 달 지출 (가격을 넣은 구매 기록이 하나라도 있을 때) */}
+            {spending && <SpendingCard spending={spending} />}
+
             {/* 알약 모양 전환 버튼 */}
             <div
               role="group"
@@ -461,6 +468,17 @@ export default function DashboardPage() {
         )}
       </main>
 
+      {boughtTarget && (
+        <BoughtDialog
+          productName={boughtTarget.name}
+          busy={busyId === boughtTarget.id}
+          onSubmit={recordBought}
+          onClose={() => {
+            if (busyId !== boughtTarget.id) setBoughtTarget(null)
+          }}
+        />
+      )}
+
       {/* 오른쪽 아래 등록 버튼 (휴대폰에서만, 넓은 화면은 위쪽 메뉴의 [물건 등록]) */}
       <Link
         href="/products/new"
@@ -474,6 +492,63 @@ export default function DashboardPage() {
 }
 
 // 섹션 제목 + 옆에 회색 짧은 설명
+type Spending = { month: number; thisTotal: number; lastTotal: number; unpriced: number }
+
+// 이번 달·지난달 지출 (가격을 넣은 구매 기록만, 예시 물건 제외). 가격을 넣은 기록이 하나도 없으면 null
+function getMonthlySpending(rows: ProductRow[]): Spending | null {
+  const thisMonth = getTodayString().slice(0, 7) // 'YYYY-MM'
+  const [y, m] = thisMonth.split('-').map(Number)
+  const lastMonth = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+
+  let thisTotal = 0
+  let lastTotal = 0
+  let unpriced = 0
+  let anyPrice = false
+  for (const { product } of rows) {
+    if (product.is_sample) continue
+    for (const p of product.purchases) {
+      const month = p.purchased_at.slice(0, 7)
+      const price = p.price ?? null
+      if (price !== null) anyPrice = true
+      if (month === thisMonth) {
+        if (price === null) unpriced++
+        else thisTotal += price
+      } else if (month === lastMonth && price !== null) {
+        lastTotal += price
+      }
+    }
+  }
+  return anyPrice ? { month: m, thisTotal, lastTotal, unpriced } : null
+}
+
+function SpendingCard({ spending }: { spending: Spending }) {
+  const { month, thisTotal, lastTotal, unpriced } = spending
+  const diff = thisTotal - lastTotal
+  const compare =
+    lastTotal === 0
+      ? null
+      : diff > 0
+        ? `지난달보다 ${formatWon(diff)} 더 썼어요`
+        : diff < 0
+          ? `지난달보다 ${formatWon(-diff)} 덜 썼어요`
+          : '지난달과 같아요'
+  return (
+    <section className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 rounded-xl border border-ink/10 bg-white px-5 py-4">
+      <div>
+        <p className="text-sm text-ink/60">{month}월 생필품 지출</p>
+        <p className="text-2xl font-bold">{formatWon(thisTotal)}</p>
+      </div>
+      <div className="flex flex-col text-sm text-ink/60 md:items-end">
+        <span>
+          지난달 {formatWon(lastTotal)}
+          {compare && ` · ${compare}`}
+        </span>
+        {unpriced > 0 && <span className="text-ink/50">가격을 넣지 않은 기록 {unpriced}건은 빠졌어요</span>}
+      </div>
+    </section>
+  )
+}
+
 function SectionTitle({ title, hint }: { title: string; hint: string }) {
   return (
     <h2 className="flex items-baseline gap-2">

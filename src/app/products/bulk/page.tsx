@@ -9,7 +9,9 @@ import { QUICK_PRODUCTS } from '@/utils/quickProducts'
 import { getProductEmoji } from '@/utils/productEmoji'
 import { getTodayString } from '@/utils/restock'
 import { registerProducts } from '@/utils/registerProducts'
-import { cardClass, choiceClass, inputClass } from '@/utils/ui'
+import { cardClass, choiceClass, inputClass, wideWidth } from '@/utils/ui'
+import { parsePrice, priceProblem } from '@/utils/money'
+import PriceInput from '@/components/PriceInput'
 import FieldLabel from '@/components/FieldLabel'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
@@ -37,6 +39,7 @@ type Row = {
   expectedDays: number
   quantity: number
   purchasedAt: string
+  priceText: string // 낸 돈 (선택, 입력 칸 글자 그대로)
   match: ExistingProduct | null // 이름이 비슷한 기존 물건 (구매 내역으로 채운 줄만)
   useExisting: boolean // true면 새 물건 대신 match에 구매 기록만 추가
   sourceImage: string | null // 사진에서 이 품목을 읽은 줄의 원본 조각 (브라우저 메모리에만, 저장 안 함)
@@ -46,15 +49,18 @@ const MAX_ROWS = 50 // 데이터베이스 함수의 한 번 저장 한도와 같
 
 // 줄 하나의 칸 배치
 // - 휴대폰: 칸이 위아래로 하나씩
-// - 태블릿(md, 768px~): 2열 (이름 | 분류, 사용 기간·개수 | 산 날짜). 8칸을 한 줄에 넣으면 이름 칸이 너무 좁아짐
-// - 노트북(lg, 1024px~): 한 줄에 체크 | 아이콘 | 이름 | 분류 | 사용 기간 | 개수 | 산 날짜 | 삭제
-const TABLE_COLS = 'lg:grid-cols-[auto_2.5rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_9.5rem_auto] lg:items-center lg:gap-3'
+// - 태블릿·좁은 노트북(md, 768px~): 2열 (이름 | 분류, 사용 기간·개수 | 산 날짜·낸 돈). 9칸을 한 줄에 넣으면 이름 칸이 너무 좁아짐
+// - 넓은 노트북(xl, 1280px~): 한 줄에 체크 | 아이콘 | 이름 | 분류 | 사용 기간 | 개수 | 산 날짜 | 낸 돈 | 삭제
+const TABLE_COLS =
+  'xl:grid-cols-[auto_2.5rem_minmax(0,1fr)_7.5rem_6.5rem_5.5rem_9.5rem_8.5rem_auto] xl:items-center xl:gap-3'
 const ROW_GRID = `md:grid md:grid-cols-2 md:gap-3 ${TABLE_COLS}`
 
 // 저장 전 줄 확인. 문제가 있으면 안내 문구, 없으면 null
 function rowProblem(row: Row) {
   if (!Number.isInteger(row.quantity) || row.quantity < 1) return '개수는 1 이상이어야 해요.'
   if (!row.purchasedAt) return '산 날짜를 골라 주세요.'
+  const pricePrb = priceProblem(parsePrice(row.priceText))
+  if (pricePrb) return pricePrb
   if (row.match && row.useExisting) return null // 기존 물건에 기록만 추가하면 이름·사용 기간은 안 씀
   if (!row.name.trim()) return '이름을 입력해 주세요.'
   if (!Number.isInteger(row.expectedDays) || row.expectedDays < 1)
@@ -88,6 +94,7 @@ export default function BulkRegisterPage() {
     expectedDays: 30,
     quantity: 1,
     purchasedAt: getTodayString(),
+    priceText: '',
     match: null,
     useExisting: false,
     sourceImage: null,
@@ -114,6 +121,7 @@ export default function BulkRegisterPage() {
         category: guess.category,
         expectedDays: guess.days,
         purchasedAt: result.date ?? getTodayString(),
+        priceText: item.price === null ? '' : item.price.toLocaleString('ko-KR'),
         match,
         useExisting: match !== null,
         sourceImage: cropLine?.(item.lineIndex) ?? null,
@@ -181,13 +189,19 @@ export default function BulkRegisterPage() {
       supabase,
       checkedRows.map((r) =>
         r.match && r.useExisting
-          ? { product_id: r.match.id, quantity: r.quantity, purchased_at: r.purchasedAt }
+          ? {
+              product_id: r.match.id,
+              quantity: r.quantity,
+              purchased_at: r.purchasedAt,
+              price: parsePrice(r.priceText),
+            }
           : {
               name: r.name.trim(),
               category: r.category,
               expected_days: r.expectedDays,
               quantity: r.quantity,
               purchased_at: r.purchasedAt,
+              price: parsePrice(r.priceText),
             }
       )
     )
@@ -221,8 +235,8 @@ export default function BulkRegisterPage() {
       {/* 넓은 화면: 청록 헤더 + 위쪽 메뉴 + 가운데 제목 */}
       <div className="hidden md:block">
         <header className="bg-tide text-white">
-          <TopNav current="new" />
-          <div className="mx-auto max-w-5xl px-5 pb-3 pt-10 text-center">
+          <TopNav current="new" wide />
+          <div className={`mx-auto px-5 pb-3 pt-10 text-center ${wideWidth}`}>
             <h1 className="text-3xl font-bold">여러 개 한 번에 등록</h1>
             <p className="mt-2 text-white/80">
               체크한 품목만 한 번에 저장해요. 하나라도 실패하면 아무것도 저장되지 않아요.
@@ -232,7 +246,7 @@ export default function BulkRegisterPage() {
         <Wave />
       </div>
 
-      <main className="mx-auto mt-6 flex max-w-xl flex-col gap-4 px-5 md:mt-2 md:max-w-5xl">
+      <main className={`mx-auto mt-6 flex flex-col gap-4 px-5 md:mt-2 ${wideWidth}`}>
         <p className="text-sm text-ink/60 md:hidden">
           체크한 품목만 한 번에 저장해요. 하나라도 실패하면 아무것도 저장되지 않아요.
         </p>
@@ -295,9 +309,9 @@ export default function BulkRegisterPage() {
             </p>
           ) : (
             <>
-              {/* 노트북(lg, 1024px~) 열 제목 */}
+              {/* 넓은 노트북(xl, 1280px~) 열 제목 */}
               <div
-                className={`hidden border border-transparent px-3 text-sm text-ink/50 lg:grid ${TABLE_COLS}`}
+                className={`hidden border border-transparent px-3 text-sm text-ink/50 xl:grid ${TABLE_COLS}`}
                 aria-hidden="true"
               >
                 <span className="w-5" />
@@ -307,6 +321,7 @@ export default function BulkRegisterPage() {
                 <span>사용 기간</span>
                 <span>개수</span>
                 <span>산 날짜</span>
+                <span>낸 돈 (선택)</span>
                 <span className="w-10" />
               </div>
 
@@ -320,7 +335,7 @@ export default function BulkRegisterPage() {
                   >
                     <div className={`flex flex-col gap-3 ${ROW_GRID}`}>
                       {/* 휴대폰·태블릿: 체크·아이콘·번호·삭제가 한 줄, 노트북: 각자 칸 */}
-                      <div className="flex items-center gap-3 md:col-span-2 lg:contents">
+                      <div className="flex items-center gap-3 md:col-span-2 xl:contents">
                         <input
                           type="checkbox"
                           checked={row.checked}
@@ -336,19 +351,19 @@ export default function BulkRegisterPage() {
                         >
                           {getProductEmoji(row.name, row.category)}
                         </span>
-                        <span className="flex-1 text-sm text-ink/50 lg:hidden">{i + 1}번째</span>
+                        <span className="flex-1 text-sm text-ink/50 xl:hidden">{i + 1}번째</span>
                         <button
                           type="button"
                           onClick={() => removeRow(row.key)}
                           aria-label={`${i + 1}번째 줄 삭제`}
-                          className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out lg:order-last"
+                          className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out xl:order-last"
                         >
                           삭제
                         </button>
                       </div>
 
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 lg:sr-only">이름</span>
+                        <span className="text-sm text-ink/60 xl:sr-only">이름</span>
                         <input
                           className={inputClass}
                           placeholder="예: 휴지 30롤"
@@ -359,7 +374,7 @@ export default function BulkRegisterPage() {
                       </label>
 
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 lg:sr-only">분류</span>
+                        <span className="text-sm text-ink/60 xl:sr-only">분류</span>
                         <select
                           className={inputClass}
                           value={row.category}
@@ -375,9 +390,9 @@ export default function BulkRegisterPage() {
                       </label>
 
                       {/* 휴대폰·태블릿: 사용 기간과 개수를 나란히, 노트북: 각자 칸 */}
-                      <div className="flex gap-3 lg:contents">
+                      <div className="flex gap-3 xl:contents">
                         <label className="flex flex-1 flex-col gap-1">
-                          <span className="text-sm text-ink/60 lg:sr-only">사용 기간 (일)</span>
+                          <span className="text-sm text-ink/60 xl:sr-only">사용 기간 (일)</span>
                           <span className="flex items-center gap-1.5">
                             <input
                               type="number"
@@ -393,7 +408,7 @@ export default function BulkRegisterPage() {
                           </span>
                         </label>
                         <label className="flex flex-1 flex-col gap-1">
-                          <span className="text-sm text-ink/60 lg:sr-only">개수</span>
+                          <span className="text-sm text-ink/60 xl:sr-only">개수</span>
                           <span className="flex items-center gap-1.5">
                             <input
                               type="number"
@@ -409,15 +424,26 @@ export default function BulkRegisterPage() {
                         </label>
                       </div>
 
-                      <label className="flex flex-col gap-1">
-                        <span className="text-sm text-ink/60 lg:sr-only">산 날짜</span>
-                        <input
-                          type="date"
-                          className={inputClass}
-                          value={row.purchasedAt}
-                          onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
-                        />
-                      </label>
+                      {/* 휴대폰: 산 날짜 아래 낸 돈, 태블릿: 나란히, 넓은 노트북: 각자 칸 */}
+                      <div className="flex flex-col gap-3 md:flex-row xl:contents">
+                        <label className="flex flex-col gap-1 md:flex-1">
+                          <span className="text-sm text-ink/60 xl:sr-only">산 날짜</span>
+                          <input
+                            type="date"
+                            className={inputClass}
+                            value={row.purchasedAt}
+                            onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
+                          />
+                        </label>
+                        <div className="flex flex-col gap-1 md:flex-1">
+                          <span className="text-sm text-ink/60 xl:sr-only">낸 돈 (선택)</span>
+                          <PriceInput
+                            value={row.priceText}
+                            onChange={(v) => updateRow(row.key, { priceText: v })}
+                            ariaLabel={`${i + 1}번째 줄 낸 돈(원)`}
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* 사진에서 읽은 줄의 원본 조각: 읽은 이름과 비교해 오타를 찾기 쉽게 */}
@@ -486,7 +512,7 @@ export default function BulkRegisterPage() {
 
       {/* 아래 고정 저장 버튼: 휴대폰은 꽉 차게, 넓은 화면은 오른쪽 */}
       <div className="fixed inset-x-0 bottom-0 border-t border-ink/10 bg-mist/90 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-        <div className="mx-auto flex max-w-xl items-center justify-end gap-4 md:max-w-5xl">
+        <div className={`mx-auto flex items-center justify-end gap-4 ${wideWidth}`}>
           <span className="hidden text-sm text-ink/60 md:inline">
             체크한 {checkedRows.length}개를 저장해요
           </span>

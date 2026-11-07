@@ -15,6 +15,7 @@ export type NewProductItem = {
   image_path?: string | null
   purchase_url?: string | null
   remind_before_days?: number
+  price?: number | null // 그 구매에서 낸 돈 전체(원)
 }
 
 // 기존 물건에 구매 기록 추가 ([샀어요]와 같은 효과)
@@ -22,6 +23,7 @@ export type ExistingPurchaseItem = {
   product_id: string
   quantity: number
   purchased_at: string
+  price?: number | null
 }
 
 export type RegisterItem = NewProductItem | ExistingPurchaseItem

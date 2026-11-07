@@ -3,6 +3,7 @@
 export type Purchase = {
   purchased_at: string // 'YYYY-MM-DD'
   quantity: number
+  price?: number | null // 그 구매에서 낸 돈 전체(원). 없으면 null (다음 구매일 계산에는 쓰지 않음)
 }
 
 export type ProductWithPurchases = {

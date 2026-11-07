@@ -67,6 +67,8 @@ flowchart LR
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 물건 분류 다섯 가지 |
 | `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
+| `src/components/BoughtDialog.tsx` | [샀어요] 입력 창 (개수, 낸 돈) |
+| `src/components/PriceInput.tsx` | 낸 돈 입력 칸 (`src/utils/money.ts`의 `parsePrice`·`formatWon`과 함께 씀) |
 | `src/components/LoadingSkeleton.tsx` | 대시보드·물건 정보 화면을 불러오는 동안 보여주는 회색 자리 표시 (진짜 화면과 같은 배치) |
 | `src/components/PhotoAreaPicker.tsx` | 고른 사진 위를 끌어서 읽을 부분(네모)을 고른다. 고른 부분 밖은 어둡게 보인다. 너무 작은 네모(그냥 누른 것)는 고르지 않은 것으로 본다 |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자 |
@@ -115,7 +117,7 @@ flowchart LR
 | products | `last_notified_at` | 마지막으로 알림 메일을 보낸 날짜 |
 | products | `created_at` | 만든 시각 |
 | purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
-| purchases | `purchased_at`, `quantity` | 산 날짜, 산 개수 |
+| purchases | `purchased_at`, `quantity`, `price` | 산 날짜, 산 개수, 낸 돈 전체(원, 선택, 0~1억) |
 | purchases | `created_at` | 만든 시각 |
 | user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
 | user_settings | `email_reminders`, `reminder_hour`, `updated_at` | 메일 알림 받기(기본 true), 받을 시간(한국 시간 0~23, 기본 9), 바꾼 시각 |
@@ -127,6 +129,7 @@ flowchart LR
 - SQL Editor에서 실행해 만들었고, 사본은 `supabase/sql/register_products.sql`에 있다.
 - `security invoker`라서 부른 사용자의 권한으로 실행되고, 두 테이블의 RLS(본인 데이터만)가 그대로 적용된다. `user_id`는 함수 안에서 `auth.uid()`로 넣는다. 로그인하지 않은 사용자(anon)는 함수를 부를 수 없다.
 - 받는 값은 품목 배열(JSON)이고, 한 번에 50개까지다. 이름이 비었거나 사용 기간·개수·알림 시점이 맞지 않으면 "N번째 품목: ..." 오류를 내고 전부 취소한다.
+- 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 비어 있으면 null이고, 0원보다 작으면 거절한다. 2026-11-07에 `purchases.price` 칸과 함께 추가했다(SQL 사본 맨 위의 `alter table`).
 - 품목에 `product_id`가 있으면 새 물건 대신 그 물건에 구매 기록을 추가하고 `snoozed_until`을 비운다([샀어요]와 같은 효과). 구매 내역으로 채우기에서 "기존 물건에 샀어요 기록 추가"를 고를 때 쓸 자리다.
 - 등록 화면에서 사진이 있으면 사진을 먼저 올리고 경로를 함께 넘긴다. 함수가 실패하면 올린 사진을 지운다.
 
@@ -210,7 +213,7 @@ flowchart LR
 ```
 
 - [아직 남았어요]를 누르면 `snoozed_until`이 오늘 + 3일이 된다. 이 날짜가 원래 알림 날짜보다 늦으면 이 날짜를 쓴다.
-- [샀어요]를 누르면 오늘 날짜로 구매 기록을 추가하고 `snoozed_until`을 지운다.
+- [샀어요]를 누르면 입력 창(`BoughtDialog`)에서 개수와 낸 돈(선택)을 받아 오늘 날짜로 구매 기록을 추가하고 `snoozed_until`을 지운다. 가격은 다음 구매일 계산에 쓰지 않고, 대시보드의 "N월 생필품 지출"(가격을 넣은 이번 달·지난달 구매 기록 합계, 예시 물건 제외)에만 쓴다.
 
 **대시보드 표시**
 

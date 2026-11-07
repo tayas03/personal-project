@@ -44,8 +44,8 @@
 | `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`). 넓은 화면은 가운데 정렬 + 특징 3열 |
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
-| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기]. 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
-| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜(휴대폰 위아래, 태블릿 `md` 2열, 노트북 `lg` 한 줄 표 `TABLE_COLS`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
+| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]. 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외). 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
+| `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜·낸 돈(휴대폰 위아래, 태블릿·좁은 노트북 `md` 2열, 넓은 노트북 `xl` 한 줄 표 `TABLE_COLS`, 폭은 `wideWidth`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록 [고치기]·[+ 지난 구매 추가]·[삭제](누르면 바로 저장, `purchaseProblem`으로 오늘 이후 날짜·개수 1~99 확인, 저장 후 `reloadPurchases`로 기록만 다시 읽음), 물건 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
@@ -63,12 +63,15 @@
 | `src/components/LoadingSkeleton.tsx` | 불러오는 동안의 회색 자리 표시. 대시보드 `ProductCardSkeleton`·`HeadlineSkeleton`(헤더·메뉴는 바로 보임), 물건 정보 화면 `ProductFormSkeleton`. 진짜 화면과 같은 배치, `motion-safe:animate-pulse` |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
 | `src/utils/purchaseImport/readImage.ts` | 사진(+고른 부분 `ReadArea`) → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 흐릿한 사진만 대비 높이기, 확신 점수 45 미만 낱말 제외). 깨끗한 캡처는 대비·흑백·키우기 모두 결과가 나빠져서 하지 않음. `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
-| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. NFKC로 전각 글자 맞춤, '18 개'처럼 띄어 읽힌 숫자+단위는 이름에 붙임(`UNIT_TOKEN`). 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |
+| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. 가격: 줄의 마지막 가격(`PRICE_VALUE`: 쉼표·'원'·네 자리 이상)을 낸 돈으로, 품목 뒤 3줄 안의 가격만 있는 줄·개수 줄은 그 품목 가격으로(마지막 것이 금액), 같은 이름 합칠 때 둘 다 있으면 더함. NFKC로 전각 글자 맞춤, '18 개'처럼 띄어 읽힌 숫자+단위는 이름에 붙임(`UNIT_TOKEN`). 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |
 | `src/utils/purchaseImport/guessProduct.ts` | 오타 고치기 `correctName`(한 글자씩 띄운 한글 붙이기, `RULES` 낱말·기존 물건 이름과 자음·모음 하나 차이면 교체), 이름 → 분류·사용 기간 짐작(낱말 표 `RULES`), 비슷한 기존 물건 찾기 |
 | `src/components/PhotoAreaPicker.tsx` | 사진 위를 끌어서 읽을 부분(네모) 고르기. [고른 부분 읽기]/[사진 전체 읽기]·[다시 고르기]·[다른 사진 고르기] |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타). 여러 개 등록(`target="list"`)·등록 화면(`target="form"`, `collapsible`) 공용: 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기] → `PhotoAreaPicker`로 부분 고르기, 영수증·주문 캡처 공용, 붙여넣기 권하는 안내) / 글자 붙여넣기(아이폰·갤럭시·Google 렌즈·컴퓨터 복사 방법 안내) |
 | `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
+| `src/utils/money.ts` | `formatWon`(8490 → 8,490원), `parsePrice`(입력 글자 → 숫자, 빈칸은 null, 쉼표·원 무시), `priceProblem`, `MAX_PRICE`(1억, DB check와 같음) |
+| `src/components/PriceInput.tsx` | 낸 돈 입력 칸(선택, 숫자 자판, 뒤에 '원'). 값은 글자로 들고 저장할 때 `parsePrice` |
+| `src/components/BoughtDialog.tsx` | [샀어요] 입력 창(개수 −/+, 낸 돈). 휴대폰은 아래에서 올라오고 넓은 화면은 가운데, 바깥·Esc로 닫힘 |
 | `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getUserSettings`(줄이 없으면 받기·오전 9시), `setEmailReminders`·`setReminderHour`(넘긴 칸만 upsert), 고를 수 있는 시간 `REMINDER_HOURS`, `hourLabel`(알림 함수에도 같은 함수가 있음) |
 | `supabase/sql/user_settings.sql` | `user_settings` 테이블·RLS 정책 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
@@ -91,7 +94,7 @@
 테이블:
 
 - **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
-- **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `created_at`
+- **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `price`(그 구매에서 낸 돈 전체(원), null 가능, 0~1억 check, 2026-11-07 추가), `created_at`. 가격은 다음 구매일 계산에 쓰지 않는다
 - **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
 규칙:
@@ -99,7 +102,7 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
-- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`을 비운다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
+- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
@@ -125,7 +128,7 @@
 - 다음 구매일 = 마지막 구매일 + 1개 사용 기간 × 마지막 구매 개수
 - 1개 사용 기간: 구매 기록이 1개면 `expected_days`, 2개 이상이면 (구매 간격 ÷ 앞 구매 개수)의 최근 3개 평균. 간격 0일은 제외.
 - 알림 날짜 = 다음 구매일 − `remind_before_days`. `snoozed_until`이 더 늦으면 그 날짜.
-- [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 오늘 날짜로 구매 기록 추가, `snoozed_until`을 null로.
+- [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 입력 창에서 개수·낸 돈(선택)을 받아 오늘 날짜로 구매 기록 추가, `snoozed_until`을 null로.
 - 이 규칙은 `restock.ts`와 알림 함수에 똑같이 들어 있다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
 
 ## 로그인 설정
@@ -150,7 +153,7 @@
 
 - 색상 토큰(`globals.css`의 `@theme`): `ink`(글자, 주요 버튼), `mist`(배경), `tide`(헤더 청록, 포인트), `plenty`(넉넉함 초록), `soon`(곧 떨어짐 주황), `out`(다 씀 빨강). `bg-tide`, `text-ink`처럼 쓴다.
 - 색은 아낀다: 배경 mist, 글자·주요 버튼 ink, 포인트 tide. 상태 색은 D-day 배지, 게이지, "곧 사야 해요" 카드 테두리, 오류·성공 안내에만 쓴다.
-- 휴대폰 우선. 휴대폰은 모든 화면이 한 줄 배치이고, `md`(768px) 이상에서만 2열·3열로 바꾼다. 칸이 많은 배치(여러 개 등록의 한 줄 표)는 `md`에서 좁아지니 `lg`(1024px)부터 쓴다. 화면 폭 점검: 360·375·768·1024·1280·1920. 본문은 `max-w-xl`, 넓은 화면은 `md:max-w-5xl`(`ui.ts`의 `pageWidth`). 대시보드만 `wideWidth`(`xl:max-w-6xl`, `2xl:max-w-[90rem]`)로 넓히고 카드 `md` 2열 · `xl` 3열 · `2xl` 4열. `TopNav`는 본문과 같은 폭을 써야 해서 대시보드는 `wide`를 넘긴다.
+- 휴대폰 우선. 휴대폰은 모든 화면이 한 줄 배치이고, `md`(768px) 이상에서만 2열·3열로 바꾼다. 칸이 많은 배치(여러 개 등록의 9칸 한 줄 표)는 `md`·`lg`에서 좁아지니 `xl`(1280px)부터 쓴다. 화면 폭 점검: 360·375·768·1024·1280·1920. 본문은 `max-w-xl`, 넓은 화면은 `md:max-w-5xl`(`ui.ts`의 `pageWidth`). 대시보드와 여러 개 등록만 `wideWidth`(`xl:max-w-6xl`, `2xl:max-w-[90rem]`)로 넓히고 카드 `md` 2열 · `xl` 3열 · `2xl` 4열. `TopNav`는 본문과 같은 폭을 써야 해서 이 두 화면은 `wide`를 넘긴다.
 - 모든 화면 위쪽은 청록 헤더 + 물결(`Wave`). 넓은 화면은 헤더 안에 `TopNav`(로고, 탭 밑줄, [내 계정]). 등록·정보 화면은 휴대폰에서 [←] 제목 줄 + 청록 미리보기 카드, 넓은 화면에서 헤더 가운데 미리보기.
 - 카드는 `cardClass`(흰 바탕, `border-ink/10`, `rounded-xl`), 입력 칸은 `inputClass`(흰 바탕, 얇은 테두리, `rounded-lg`, 누르면 청록 테두리). 버튼·칩은 `rounded-full`.
 - 선택 상태는 검은색 꽉 찬 스타일 대신 `choiceClass(selected)`(연한 청록 배경 + 청록 테두리, 글자는 ink).

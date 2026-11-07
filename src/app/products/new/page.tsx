@@ -19,6 +19,8 @@ import { registerProducts } from '@/utils/registerProducts'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 import PurchaseImport from '@/components/PurchaseImport'
+import PriceInput from '@/components/PriceInput'
+import { parsePrice, priceProblem } from '@/utils/money'
 import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
 import type { ReadResult } from '@/utils/purchaseImport/readImage'
 import {
@@ -37,6 +39,7 @@ type Candidate = {
   expectedDays: number
   quantity: number
   purchasedAt: string
+  price: number | null // 읽은 가격 (낸 돈 전체)
   match: ExistingProduct | null // 이름이 비슷한 기존 물건
   sourceImage: string | null // 사진에서 이 물건을 읽은 줄의 원본 조각 (브라우저 메모리에만, 저장 안 함)
 }
@@ -58,6 +61,7 @@ export default function NewProductPage() {
   const [purchaseUrl, setPurchaseUrl] = useState('')
   const [purchasedAt, setPurchasedAt] = useState(getTodayString())
   const [quantity, setQuantity] = useState(1)
+  const [priceText, setPriceText] = useState('') // 낸 돈 (선택)
   const [expectedDays, setExpectedDays] = useState(30)
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
 
@@ -106,6 +110,7 @@ export default function NewProductPage() {
     setExpectedDays(c.expectedDays)
     setQuantity(c.quantity)
     setPurchasedAt(c.purchasedAt)
+    setPriceText(c.price === null ? '' : c.price.toLocaleString('ko-KR'))
     setIcon(null)
     setMatch(c.match)
     setUseExisting(c.match !== null)
@@ -126,6 +131,7 @@ export default function NewProductPage() {
         expectedDays: guess.days,
         quantity: item.quantity,
         purchasedAt: result.date ?? getTodayString(),
+        price: item.price,
         match: findSimilarProduct(fixedName, existing),
         sourceImage: cropLine?.(item.lineIndex) ?? null,
       }
@@ -139,6 +145,12 @@ export default function NewProductPage() {
   // 이미 등록된 물건에 구매 기록만 추가 ([샀어요]와 같은 효과)
   const handleAddToExisting = async (product: ExistingProduct) => {
     setErrorMessage('')
+    const price = parsePrice(priceText)
+    const pricePrb = priceProblem(price)
+    if (pricePrb) {
+      setErrorMessage(pricePrb)
+      return
+    }
     if (quantity < 1) {
       setErrorMessage('수량은 1 이상이어야 해요.')
       return
@@ -158,7 +170,7 @@ export default function NewProductPage() {
     }
 
     const { error: saveError } = await registerProducts(supabase, [
-      { product_id: product.id, quantity, purchased_at: purchasedAt },
+      { product_id: product.id, quantity, purchased_at: purchasedAt, price },
     ])
     if (saveError) {
       setErrorMessage(`기록하지 못했어요. 다시 시도해 주세요. (${saveError.message})`)
@@ -193,6 +205,12 @@ export default function NewProductPage() {
     }
     if (remindBeforeDays < 0) {
       setErrorMessage('알림 시점은 0일 이상이어야 해요.')
+      return
+    }
+    const price = parsePrice(priceText)
+    const pricePrb = priceProblem(price)
+    if (pricePrb) {
+      setErrorMessage(pricePrb)
       return
     }
 
@@ -231,6 +249,7 @@ export default function NewProductPage() {
         remind_before_days: remindBeforeDays,
         quantity,
         purchased_at: purchasedAt,
+        price,
       },
     ])
 
@@ -451,15 +470,22 @@ export default function NewProductPage() {
 
         {/* 구매와 사용 기간: 넓은 화면은 2열 */}
         <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
-          <label className="flex flex-col gap-2">
-            <FieldLabel label="산 날짜" />
-            <input
-              type="date"
-              className={inputClass}
-              value={purchasedAt}
-              onChange={(e) => setPurchasedAt(e.target.value)}
-            />
-          </label>
+          {/* 산 날짜와 낸 돈은 한 칸에 위아래로 (넓은 화면 2열 배치를 맞추려고) */}
+          <div className="flex flex-col gap-5">
+            <label className="flex flex-col gap-2">
+              <FieldLabel label="산 날짜" />
+              <input
+                type="date"
+                className={inputClass}
+                value={purchasedAt}
+                onChange={(e) => setPurchasedAt(e.target.value)}
+              />
+            </label>
+            <div className="flex flex-col gap-2">
+              <FieldLabel label="낸 돈" hint="선택 · 한 달 지출에 더해져요" />
+              <PriceInput value={priceText} onChange={setPriceText} />
+            </div>
+          </div>
 
           <div className="flex flex-col gap-2">
             <FieldLabel label="산 개수" hint="묶음 수" />
