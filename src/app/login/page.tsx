@@ -3,8 +3,15 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
+import Wave from '@/components/Wave'
 
 const SHELF = ['🧻', '🧴', '💊', '🫧']
+
+const FEATURES = [
+  { emoji: '📅', text: '산 날짜만 기록하면 다음에 살 날을 계산해요' },
+  { emoji: '🔁', text: '다시 살수록 내 사용 주기에 맞춰 정확해져요' },
+  { emoji: '📬', text: '살 때가 되면 아침에 메일로 알려드려요' },
+]
 
 export default function LoginPage() {
   const router = useRouter()
@@ -44,64 +51,55 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* 청록색 소개 영역 */}
-      <section className="bg-tide px-6 pb-6 pt-16 text-white">
-        <div className="mx-auto max-w-sm">
-          <div className="flex gap-3" aria-hidden="true">
+      {/* 청록색 소개 영역: 휴대폰은 왼쪽 정렬, 넓은 화면은 가운데 정렬 */}
+      <section className="bg-tide px-6 pb-6 pt-16 text-white md:pt-24">
+        <div className="mx-auto max-w-sm md:max-w-xl md:text-center">
+          <div className="flex gap-3 md:justify-center" aria-hidden="true">
             {SHELF.map((emoji) => (
               <span
                 key={emoji}
-                className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-3xl"
+                className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/15 text-3xl"
               >
                 {emoji}
               </span>
             ))}
           </div>
-          <h1 className="mt-8 text-4xl font-bold tracking-tight">RefillMe</h1>
+          <h1 className="mt-8 text-3xl font-bold tracking-tight">RefillMe</h1>
           <p className="mt-3 text-lg leading-relaxed text-white/90">
             떨어지기 전에,
-            <br />
-            다시 살 때를 알려드려요
+            <br className="md:hidden" /> 다시 살 때를 알려드려요
           </p>
         </div>
       </section>
 
-      {/* 물결 */}
-      <svg
-        viewBox="0 0 1440 60"
-        preserveAspectRatio="none"
-        className="block h-10 w-full"
-        aria-hidden="true"
-      >
-        <path
-          fill="var(--color-tide)"
-          d="M0,0 L1440,0 L1440,24 C1200,60 960,0 720,24 C480,48 240,0 0,30 Z"
-        />
-      </svg>
+      <Wave />
 
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-6 px-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        <ul className="flex flex-col gap-4 text-ink/80">
-          <li className="flex items-start gap-3">
-            <span aria-hidden="true">📅</span>
-            <span>산 날짜만 기록하면 다음에 살 날을 계산해요</span>
-          </li>
-          <li className="flex items-start gap-3">
-            <span aria-hidden="true">🔁</span>
-            <span>다시 살수록 내 사용 주기에 맞춰 정확해져요</span>
-          </li>
-          <li className="flex items-start gap-3">
-            <span aria-hidden="true">📬</span>
-            <span>살 때가 되면 아침에 메일로 알려드려요</span>
-          </li>
+      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-6 px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] md:max-w-3xl md:flex-none md:pb-16">
+        {/* 특징 세 가지: 휴대폰은 한 줄에 하나, 넓은 화면은 3열 */}
+        <ul className="flex flex-col divide-y divide-ink/10 rounded-xl border border-ink/10 bg-white md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
+          {FEATURES.map((f) => (
+            <li
+              key={f.text}
+              className="flex items-center gap-3 px-5 py-4 md:flex-col md:gap-3 md:px-6 md:py-6 md:text-center"
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-mist text-xl"
+                aria-hidden="true"
+              >
+                {f.emoji}
+              </span>
+              <span className="text-ink/80">{f.text}</span>
+            </li>
+          ))}
         </ul>
 
         {errorMessage && (
-          <p className="rounded-xl bg-out/10 px-4 py-3 text-center text-sm text-out">
+          <p className="rounded-lg border border-out/30 bg-out/10 px-4 py-3 text-center text-sm text-out">
             {errorMessage}
           </p>
         )}
 
-        <div className="mt-auto flex flex-col gap-3">
+        <div className="mt-auto flex flex-col gap-3 md:mx-auto md:mt-2 md:w-full md:max-w-sm">
           <button
             onClick={handleGoogleLogin}
             disabled={loading}
@@ -109,7 +107,7 @@ export default function LoginPage() {
           >
             {loading ? '구글로 이동하는 중...' : 'Google로 계속하기'}
           </button>
-          <p className="text-center text-xs text-ink/40">
+          <p className="text-center text-sm text-ink/50">
             자취생을 위한 생필품 소진 예측 및 재구매 알림 서비스
           </p>
         </div>

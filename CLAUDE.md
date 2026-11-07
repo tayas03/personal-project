@@ -40,7 +40,7 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`) |
+| `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`). 넓은 화면은 가운데 정렬 + 특징 3열 |
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요]·[아직 남았어요]·[구매처 열기] |
@@ -124,9 +124,15 @@
 
 ## 디자인 규칙
 
-- 색상 토큰(`globals.css`의 `@theme`): `ink`(글자, 주요 버튼), `mist`(배경), `tide`(헤더 청록), `plenty`(넉넉함 초록), `soon`(곧 떨어짐 주황), `out`(다 씀 빨강). `bg-tide`, `text-ink`처럼 쓴다.
-- 휴대폰 우선. 본문은 `max-w-xl`, 배경 mist 위에 흰색 `rounded-2xl` 카드, 버튼은 `rounded-full`.
-- 대시보드와 로그인 화면 위쪽은 청록 헤더 + 물결 SVG. 등록·수정 화면은 청록 미리보기 카드 + 아래 고정 버튼(`env(safe-area-inset-bottom)` 반영).
+- 색상 토큰(`globals.css`의 `@theme`): `ink`(글자, 주요 버튼), `mist`(배경), `tide`(헤더 청록, 포인트), `plenty`(넉넉함 초록), `soon`(곧 떨어짐 주황), `out`(다 씀 빨강). `bg-tide`, `text-ink`처럼 쓴다.
+- 색은 아낀다: 배경 mist, 글자·주요 버튼 ink, 포인트 tide. 상태 색은 D-day 배지, 게이지, "곧 사야 해요" 카드 테두리, 오류·성공 안내에만 쓴다.
+- 휴대폰 우선. 휴대폰은 모든 화면이 한 줄 배치이고, `md`(768px) 이상에서만 2열·3열로 바꾼다. 본문은 `max-w-xl`, 넓은 화면은 `md:max-w-5xl`.
+- 모든 화면 위쪽은 청록 헤더 + 물결(`Wave`). 넓은 화면은 헤더 안에 `TopNav`(로고, 탭 밑줄, [내 계정]). 등록·정보 화면은 휴대폰에서 [←] 제목 줄 + 청록 미리보기 카드, 넓은 화면에서 헤더 가운데 미리보기.
+- 카드는 `cardClass`(흰 바탕, `border-ink/10`, `rounded-xl`), 입력 칸은 `inputClass`(흰 바탕, 얇은 테두리, `rounded-lg`, 누르면 청록 테두리). 버튼·칩은 `rounded-full`.
+- 선택 상태는 검은색 꽉 찬 스타일 대신 `choiceClass(selected)`(연한 청록 배경 + 청록 테두리, 글자는 ink).
+- 라벨은 `FieldLabel`로 쓰고 옆에 회색 짧은 설명(`text-sm text-ink/50`)을 붙인다.
+- 저장 버튼은 아래 고정(`env(safe-area-inset-bottom)` 반영). 휴대폰은 꽉 차게, 넓은 화면은 오른쪽.
+- 글자 크기 단계: 큰 제목 `text-2xl`(`md:text-3xl`) / 섹션 제목 `text-lg` / 본문 `text-base` / 보조 `text-sm` / 배지 `text-xs`. 이 밖의 크기는 새로 만들지 않는다.
 - 숫자 입력칸은 `value={String(값)}`으로 넘긴다(앞에 0이 붙는 문제 방지).
 - 한글 줄바꿈은 `word-break: keep-all`.
 
