@@ -56,7 +56,7 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
-| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 계정 메뉴(이메일, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
 | `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
@@ -68,6 +68,8 @@
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타). 여러 개 등록(`target="list"`)·등록 화면(`target="form"`, `collapsible`) 공용: 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기] → `PhotoAreaPicker`로 부분 고르기, 영수증·주문 캡처 공용, 붙여넣기 권하는 안내) / 글자 붙여넣기(아이폰·갤럭시·Google 렌즈·컴퓨터 복사 방법 안내) |
 | `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
+| `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getEmailReminders`(줄이 없으면 true), `setEmailReminders`(upsert) |
+| `supabase/sql/user_settings.sql` | `user_settings` 테이블·RLS 정책 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
@@ -89,6 +91,7 @@
 
 - **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `created_at`
+- **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
 규칙:
 
@@ -138,7 +141,7 @@
 - Cron 실행 결과 확인: SQL Editor에서 `select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 3;`
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
-- 알림 대상: 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. [샀어요]·[아직 남았어요]를 누를 때까지 매일 오전 9시에 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록.
+- 알림 대상: 메일 알림을 끄지 않은 사용자(`user_settings.email_reminders`가 false가 아님)의, 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. [샀어요]·[아직 남았어요]를 누를 때까지 매일 오전 9시에 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록. 설정을 읽지 못해도 알림은 보내고, 응답의 `settingsError`에 남긴다.
 - Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
 - 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.
 

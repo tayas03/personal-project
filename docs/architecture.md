@@ -116,8 +116,10 @@ flowchart LR
 | purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
 | purchases | `purchased_at`, `quantity` | 산 날짜, 산 개수 |
 | purchases | `created_at` | 만든 시각 |
+| user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
+| user_settings | `email_reminders`, `updated_at` | 메일 알림 받기(기본 true), 바꾼 시각 |
 
-물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다.
+물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다. 설정은 `profiles` 대신 `user_settings`에 둔다. 줄이 없으면 기본값(메일 알림 받기)이고, 계정 메뉴에서 처음 바꿀 때 upsert로 줄이 생긴다. RLS 정책은 본인 줄 조회·추가·수정이고, SQL 사본은 `supabase/sql/user_settings.sql`이다.
 
 물건 등록(한 개, 여러 개 모두)은 데이터베이스 함수 `register_products` 한 번으로 저장한다. 함수는 품목마다 `products`에 물건을 넣고 그 `id`로 `purchases`에 첫 구매 기록을 넣는다. 한 번의 호출이 하나의 트랜잭션이라, 품목 하나라도 실패하면 아무것도 저장되지 않는다. 그래서 구매 기록 없이 물건만 남아 대시보드에 안 보이는 일이 생기지 않는다.
 
@@ -237,7 +239,7 @@ flowchart LR
 1. Cron이 매일 UTC 0시에 함수를 부른다. 요청에는 `x-cron-secret` 헤더가 들어 있다. 함수가 처음 켜지는 시간까지 있어 5초를 넘길 수 있으므로 응답을 30초까지 기다린다. 실행 결과는 `net._http_response`에 남는다.
 2. 함수는 헤더가 `CRON_SECRET`과 같은지 확인하고, 다르면 401 `unauthorized`로 끝낸다.
 3. 관리자 권한 키로 모든 물건(예시 물건 `is_sample = true`는 빼고)과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
-4. 알림 날짜가 지났고, 오늘 아직 보내지 않은(`last_notified_at`이 없거나 오늘보다 이전인) 물건만 고른다. 사용자가 [샀어요](다음 구매일이 뒤로 감)나 [아직 남았어요](3일 뒤로 미룸)를 누를 때까지 매일 보낸다.
+4. 계정 메뉴에서 메일 알림을 끈 사용자(`user_settings.email_reminders = false`)의 물건은 뺀다. 설정을 읽지 못하면 아무도 빼지 않고 응답의 `settingsError`에 남긴다. 알림 날짜가 지났고, 오늘 아직 보내지 않은(`last_notified_at`이 없거나 오늘보다 이전인) 물건만 고른다. 사용자가 [샀어요](다음 구매일이 뒤로 감)나 [아직 남았어요](3일 뒤로 미룸)를 누를 때까지 매일 보낸다.
 5. 사용자별로 물건을 모아 메일 한 통을 Resend로 보낸다. 받는 주소는 Supabase Auth에 있는 사용자 이메일이다.
 6. 보낸 물건의 `last_notified_at`을 오늘 날짜로 기록해, 같은 날 다시 실행돼도 두 번 보내지 않게 한다.
 

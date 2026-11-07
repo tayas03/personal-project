@@ -245,10 +245,20 @@ Deno.serve(async (req) => {
     return Response.json({ error: error.message }, { status: 500 })
   }
 
+  // 계정 메뉴에서 메일 알림을 끈 사용자 (user_settings에 줄이 없으면 받는 것으로 봄)
+  // 설정을 읽지 못해도 알림은 보낸다 (설정 때문에 알림 전체가 멈추지 않게)
+  const { data: offRows, error: settingsError } = await supabase
+    .from('user_settings')
+    .select('user_id')
+    .eq('email_reminders', false)
+  const mailOff = new Set((offRows ?? []).map((r: { user_id: string }) => r.user_id))
+
   // 사용자별로 알릴 제품 모으기
   const byUser = new Map<string, MailItem[]>()
 
   for (const product of (products ?? []) as Product[]) {
+    if (mailOff.has(product.user_id)) continue
+
     const schedule = getSchedule(product)
     if (!schedule) continue
 
@@ -309,5 +319,11 @@ Deno.serve(async (req) => {
     results.push({ email, sent: true, count: items.length })
   }
 
-  return Response.json({ today, users: byUser.size, results })
+  return Response.json({
+    today,
+    users: byUser.size,
+    mailOff: mailOff.size,
+    settingsError: settingsError?.message ?? null,
+    results,
+  })
 })
