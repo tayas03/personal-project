@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
 import { CATEGORIES } from '@/utils/categories'
-import { getSchedule } from '@/utils/restock'
+import { getSchedule, getTodayString } from '@/utils/restock'
 import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import PhotoPicker from '@/components/PhotoPicker'
@@ -36,6 +36,17 @@ function formatFullDate(dateStr: string) {
   return `${y}년 ${m}월 ${d}일`
 }
 
+// 구매 기록 입력 확인. 문제가 있으면 안내 문구, 없으면 null
+function purchaseProblem(date: string, quantity: number) {
+  if (!date) return '산 날짜를 골라 주세요.'
+  if (date > getTodayString()) return '산 날짜는 오늘보다 늦을 수 없어요.'
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return '개수는 1~99로 넣어 주세요.'
+  return null
+}
+
+const sortPurchases = (list: PurchaseRow[]) =>
+  [...list].sort((a, b) => b.purchased_at.localeCompare(a.purchased_at)) // 최근 것부터
+
 export default function ProductDetailPage() {
   const router = useRouter()
   const params = useParams<{ id: string }>()
@@ -59,6 +70,16 @@ export default function ProductDetailPage() {
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
   const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null)
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
+
+  // 구매 기록 고치기·추가하기 (누르면 바로 저장, 아래 [변경 내용 저장]과 따로)
+  const [editingId, setEditingId] = useState<string | null>(null) // 고치는 중인 기록
+  const [editDate, setEditDate] = useState('')
+  const [editQuantity, setEditQuantity] = useState(1)
+  const [adding, setAdding] = useState(false) // [+ 지난 구매 추가] 입력 줄을 열었는지
+  const [addDate, setAddDate] = useState('')
+  const [addQuantity, setAddQuantity] = useState(1)
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [historyNote, setHistoryNote] = useState<{ ok: boolean; text: string } | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -108,12 +129,22 @@ export default function ProductDetailPage() {
     setRemindBeforeDays(data.remind_before_days)
     setSnoozedUntil(data.snoozed_until)
 
-    const sorted = [...(data.purchases as PurchaseRow[])].sort((a, b) =>
-      b.purchased_at.localeCompare(a.purchased_at)
-    )
-    setPurchases(sorted)
+    setPurchases(sortPurchases(data.purchases as PurchaseRow[]))
     setLoading(false)
   }, [productId, router])
+
+  // 구매 기록만 다시 불러옴 (위에서 고치던 이름 등은 그대로 둠)
+  const reloadPurchases = async () => {
+    const { data, error } = await createClient()
+      .from('purchases')
+      .select('id, purchased_at, quantity')
+      .eq('product_id', productId)
+    if (error) {
+      setHistoryNote({ ok: false, text: `구매 기록을 불러오지 못했어요: ${error.message}` })
+      return
+    }
+    setPurchases(sortPurchases(data as PurchaseRow[]))
+  }
 
   useEffect(() => {
     load()
@@ -210,13 +241,85 @@ export default function ProductDetailPage() {
     }
     if (!confirm(`${formatFullDate(purchase.purchased_at)} 구매 기록을 삭제할까요?`)) return
 
-    const supabase = createClient()
-    const { error } = await supabase.from('purchases').delete().eq('id', purchase.id)
+    setHistoryBusy(true)
+    const { error } = await createClient().from('purchases').delete().eq('id', purchase.id)
     if (error) {
-      setErrorMessage(`구매 기록을 삭제하지 못했어요: ${error.message}`)
+      setHistoryNote({ ok: false, text: `구매 기록을 삭제하지 못했어요: ${error.message}` })
+    } else {
+      setHistoryNote({ ok: true, text: '구매 기록을 삭제했어요.' })
+      await reloadPurchases()
+    }
+    setHistoryBusy(false)
+  }
+
+  const startEdit = (purchase: PurchaseRow) => {
+    setAdding(false)
+    setEditingId(purchase.id)
+    setEditDate(purchase.purchased_at)
+    setEditQuantity(purchase.quantity)
+    setHistoryNote(null)
+  }
+
+  // 구매 기록 고치기 저장
+  const handleUpdatePurchase = async () => {
+    if (!editingId) return
+    const problem = purchaseProblem(editDate, editQuantity)
+    if (problem) {
+      setHistoryNote({ ok: false, text: problem })
       return
     }
-    await load()
+    setHistoryBusy(true)
+    const { error } = await createClient()
+      .from('purchases')
+      .update({ purchased_at: editDate, quantity: editQuantity })
+      .eq('id', editingId)
+    if (error) {
+      setHistoryNote({ ok: false, text: `구매 기록을 고치지 못했어요: ${error.message}` })
+    } else {
+      setHistoryNote({ ok: true, text: '구매 기록을 고쳤어요.' })
+      setEditingId(null)
+      await reloadPurchases()
+    }
+    setHistoryBusy(false)
+  }
+
+  const startAdd = () => {
+    setEditingId(null)
+    setAdding(true)
+    setAddDate(getTodayString())
+    setAddQuantity(1)
+    setHistoryNote(null)
+  }
+
+  // 지난 구매 기록 추가
+  const handleAddPurchase = async () => {
+    const problem = purchaseProblem(addDate, addQuantity)
+    if (problem) {
+      setHistoryNote({ ok: false, text: problem })
+      return
+    }
+    setHistoryBusy(true)
+    const supabase = createClient()
+    const { data: userData } = await supabase.auth.getUser()
+    if (!userData.user) {
+      setHistoryNote({ ok: false, text: '로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.' })
+      setHistoryBusy(false)
+      return
+    }
+    const { error } = await supabase.from('purchases').insert({
+      product_id: productId,
+      user_id: userData.user.id,
+      purchased_at: addDate,
+      quantity: addQuantity,
+    })
+    if (error) {
+      setHistoryNote({ ok: false, text: `구매 기록을 추가하지 못했어요: ${error.message}` })
+    } else {
+      setHistoryNote({ ok: true, text: '구매 기록을 추가했어요.' })
+      setAdding(false)
+      await reloadPurchases()
+    }
+    setHistoryBusy(false)
   }
 
   const handleDeleteProduct = async () => {
@@ -437,31 +540,97 @@ export default function ProductDetailPage() {
           </p>
         )}
 
-        {/* 구매 기록 */}
+        {/* 구매 기록: 고치기·추가하기·삭제는 누르면 바로 저장 */}
         <section className={`${cardClass} flex flex-col gap-2`}>
-          <h2 className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-lg font-bold">구매 기록 {purchases.length}건</span>
-            <span className="text-sm text-ink/50">새로 산 것은 대시보드의 [샀어요]로 기록해요</span>
-          </h2>
-          <ul className="flex flex-col">
-            {purchases.map((p) => (
-              <li
-                key={p.id}
-                className="flex items-center justify-between border-b border-ink/10 py-3 last:border-b-0"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-lg font-bold">구매 기록 {purchases.length}건</span>
+              <span className="text-sm text-ink/50">고치면 바로 저장돼요</span>
+            </h2>
+            {!adding && (
+              <button
+                type="button"
+                onClick={startAdd}
+                disabled={historyBusy}
+                className="rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30 disabled:opacity-50"
               >
-                <span>
-                  {formatFullDate(p.purchased_at)}
-                  <span className="ml-2 text-ink/50">{p.quantity}개</span>
-                </span>
-                <button
-                  onClick={() => handleDeletePurchase(p)}
-                  className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out"
+                + 지난 구매 추가
+              </button>
+            )}
+          </div>
+
+          {adding && (
+            <PurchaseEditor
+              title="지난 구매 추가"
+              date={addDate}
+              quantity={addQuantity}
+              busy={historyBusy}
+              saveLabel="추가"
+              onDate={setAddDate}
+              onQuantity={setAddQuantity}
+              onSave={handleAddPurchase}
+              onCancel={() => setAdding(false)}
+            />
+          )}
+
+          {historyNote && (
+            <p
+              className={`rounded-lg border px-4 py-3 text-sm ${
+                historyNote.ok ? 'border-plenty/30 bg-plenty/10 text-plenty' : 'border-out/30 bg-out/10 text-out'
+              }`}
+            >
+              {historyNote.text}
+            </p>
+          )}
+
+          <ul className="flex flex-col">
+            {purchases.map((p) =>
+              editingId === p.id ? (
+                <li key={p.id} className="border-b border-ink/10 py-3 last:border-b-0">
+                  <PurchaseEditor
+                    title="구매 기록 고치기"
+                    date={editDate}
+                    quantity={editQuantity}
+                    busy={historyBusy}
+                    saveLabel="저장"
+                    onDate={setEditDate}
+                    onQuantity={setEditQuantity}
+                    onSave={handleUpdatePurchase}
+                    onCancel={() => setEditingId(null)}
+                  />
+                </li>
+              ) : (
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 border-b border-ink/10 py-3 last:border-b-0"
                 >
-                  삭제
-                </button>
-              </li>
-            ))}
+                  <span>
+                    {formatFullDate(p.purchased_at)}
+                    <span className="ml-2 text-ink/50">{p.quantity}개</span>
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(p)}
+                      disabled={historyBusy}
+                      className="rounded-full px-3 py-1 text-sm text-ink/60 hover:bg-mist hover:text-ink disabled:opacity-50"
+                    >
+                      고치기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePurchase(p)}
+                      disabled={historyBusy}
+                      className="rounded-full px-3 py-1 text-sm text-ink/50 hover:bg-out/10 hover:text-out disabled:opacity-50"
+                    >
+                      삭제
+                    </button>
+                  </span>
+                </li>
+              )
+            )}
           </ul>
+          <p className="text-sm text-ink/50">오늘 새로 산 것은 대시보드의 [샀어요]로도 기록할 수 있어요.</p>
         </section>
 
         {/* 물건 삭제 */}
@@ -490,6 +659,79 @@ export default function ProductDetailPage() {
             {saving ? '저장하는 중...' : '변경 내용 저장'}
           </button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+// 구매 기록 입력 줄 (고치기·추가하기 공용): 산 날짜, 개수, [저장/추가], [취소]
+function PurchaseEditor({
+  title,
+  date,
+  quantity,
+  busy,
+  saveLabel,
+  onDate,
+  onQuantity,
+  onSave,
+  onCancel,
+}: {
+  title: string
+  date: string
+  quantity: number
+  busy: boolean
+  saveLabel: string
+  onDate: (value: string) => void
+  onQuantity: (value: number) => void
+  onSave: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-tide/30 bg-tide/5 p-3">
+      <p className="text-sm font-semibold">{title}</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-ink/60">산 날짜</span>
+          <input
+            type="date"
+            className={inputClass}
+            value={date}
+            max={getTodayString()}
+            onChange={(e) => onDate(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-ink/60">개수</span>
+          <span className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={1}
+              max={99}
+              className={`${inputClass} w-24`}
+              value={String(quantity)}
+              onChange={(e) => onQuantity(Number(e.target.value))}
+            />
+            <span className="text-sm text-ink/60">개</span>
+          </span>
+        </label>
+        <span className="flex gap-2">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={busy}
+            className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {busy ? '저장하는 중...' : saveLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="rounded-full border border-ink/15 bg-white px-4 py-2.5 text-sm hover:border-ink/30 disabled:opacity-50"
+          >
+            취소
+          </button>
+        </span>
       </div>
     </div>
   )

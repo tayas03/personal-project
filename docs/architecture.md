@@ -56,7 +56,7 @@ flowchart LR
 | `src/app/dashboard/page.tsx` | 대시보드 |
 | `src/app/products/new/page.tsx` | 물건 등록. 구매 내역으로 채우기(`PurchaseImport` `target="form"` `collapsible`)로 칸 채우기, 비슷한 기존 물건이면 `register_products`에 `product_id`로 구매 기록만 추가 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록 |
-| `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록, 삭제) |
+| `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록 고치기·추가·삭제, 물건 삭제). 구매 기록은 `purchases`에 바로 update·insert·delete하고 구매 기록만 다시 불러온다 |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지를 코드로 그려서 만듦 (192, 512, 180px) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | 홈 화면 앱 정보, 제목, 테마 색 |
 | `src/app/globals.css` | Tailwind 불러오기, 색상 토큰, Pretendard 글꼴 |
