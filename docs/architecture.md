@@ -66,6 +66,8 @@ flowchart LR
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨과 옆의 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 물건 분류 다섯 가지 |
+| `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
+| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자 |
 | `src/utils/registerProducts.ts` | 데이터베이스 함수 `register_products` 호출 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 목록, 예시 물건 넣기·지우기 |
@@ -84,6 +86,7 @@ flowchart LR
 | 구분 | 사용 기술 |
 | --- | --- |
 | 화면 | Next.js 15.5 (App Router, Turbopack), React 19.1, TypeScript |
+| 글자 인식 | Tesseract.js 7.0.0 (브라우저 안에서 실행, 구매 내역으로 채우기) |
 | 디자인 | Tailwind CSS 4, Pretendard 글꼴 |
 | 로그인·데이터 | Supabase Auth(Google), Postgres, RLS, @supabase/ssr, @supabase/supabase-js |
 | 알림 | Supabase Edge Functions(Deno), Supabase Cron, Resend |
@@ -122,6 +125,25 @@ flowchart LR
 - 받는 값은 품목 배열(JSON)이고, 한 번에 50개까지다. 이름이 비었거나 사용 기간·개수·알림 시점이 맞지 않으면 "N번째 품목: ..." 오류를 내고 전부 취소한다.
 - 품목에 `product_id`가 있으면 새 물건 대신 그 물건에 구매 기록을 추가하고 `snoozed_until`을 비운다([샀어요]와 같은 효과). 구매 내역으로 채우기에서 "기존 물건에 샀어요 기록 추가"를 고를 때 쓸 자리다.
 - 등록 화면에서 사진이 있으면 사진을 먼저 올리고 경로를 함께 넘긴다. 함수가 실패하면 올린 사진을 지운다.
+
+### 구매 내역으로 채우기 (베타)
+
+여러 개 등록 화면에서 영수증 사진, 주문 내역 캡처, 붙여넣은 글자로 목록을 미리 채운다. 읽는 부분과 정리하는 부분을 나눠 두었다.
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `src/utils/purchaseImport/readImage.ts` | 사진을 회색조로 바꾸고(긴 쪽 최대 2400px) Tesseract.js(`kor+eng`)로 글자를 읽는다. AI로 바꿀 때는 이 파일만 바꾼다 |
+| `src/utils/purchaseImport/parseText.ts` | 읽은 글자에서 산 날짜, 품목 이름, 개수를 뽑는다. 가격·합계·바코드·할인·배송비·결제·매장 이름 줄을 걸러 낸다 |
+| `src/utils/purchaseImport/guessProduct.ts` | 이름으로 분류·사용 기간을 짐작하고(낱말 표), 이미 등록된 비슷한 물건을 찾는다 |
+| `src/components/PurchaseImport.tsx` | 방법 고르기, 사진 고르기·글자 붙여넣기, 진행 표시, 읽은 글자 보기 |
+
+- 글자 인식은 브라우저 안에서 한다. 사진과 붙여넣은 글자는 서버에 보내지 않고, 화면을 떠나면 사라진다.
+- Tesseract.js는 처음 쓸 때 jsDelivr에서 글자 인식 프로그램(worker, wasm)과 한국어·영어 데이터를 내려받는다. 사진은 보내지 않는다. 프로그램은 필요할 때만 불러와서(`import()`), 처음 화면을 무겁게 하지 않는다.
+- 쇼핑몰 배지(로켓배송, 로켓 새벽 등)는 줄에서 먼저 지운다. 상품 사진 옆 점이나 배지를 잘못 읽은 이름 앞 조각(예: `· AE (ME)`), 번호, 짧은 괄호 꼬리표도 지운다.
+- 같은 이름의 품목이 여러 번 나오면 개수를 더해 한 줄로 합친다(예: 같은 물건을 분리 배송으로 세 번 받으면 3개). 가격이 함께 있는 줄, '수량'이 있는 줄, 'N개'만 있는 줄만 개수로 보고, '2L, 18개' 같은 규격 줄은 개수로 보지 않는다.
+- 산 날짜는 주문·결제·거래·일시 같은 말이 있는 줄의 날짜를 먼저 쓰고, 없으면 연도가 있는 첫 날짜를 쓴다. 오늘보다 뒤 날짜는 쓰지 않는다.
+- 비슷한 물건: 한쪽 이름이 다른 쪽에 들어 있거나, 같은 낱말 묶음(예: 휴지·화장지)이거나, 두 글자씩 묶어 절반 이상 겹치면 비슷하다고 본다. 예시 물건은 비교하지 않는다.
+- "기존 물건에 샀어요 기록 추가"를 고른 줄은 `register_products`에 `product_id`로 넘겨, 새 물건 없이 구매 기록만 추가한다. 새 물건 줄과 함께 한 번에 저장된다.
 
 ### 물건 사진 (Storage)
 

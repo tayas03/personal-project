@@ -1,0 +1,198 @@
+// 영수증·주문 내역 글자에서 품목 이름, 개수, 산 날짜를 뽑는다.
+// 사진에서 읽은 글자(글자 인식)와 복사해서 붙여넣은 글자 모두 이 함수를 거친다.
+// 완벽하게 읽는 것이 목표가 아니라, 여러 개 등록 화면의 목록을 미리 채워서 입력을 줄이는 것이 목표다.
+
+export type ParsedItem = { name: string; quantity: number }
+export type ParsedPurchase = { date: string | null; items: ParsedItem[] }
+
+// 이 낱말이 들어 있는 줄은 품목이 아니라고 보고 건너뛴다 (띄어쓰기 없이 비교)
+const SKIP_WORDS = [
+  '합계', '총액', '총금액', '결제', '카드', '승인', '할인', '배송', '도착', '부가세', '부가가치세',
+  '과세', '면세', '공급가', '거스름', '받은금액', '받을금액', '영수증', '사업자', '대표', '전화',
+  '주소', '포인트', '적립', '쿠폰', '바코드', '주문', '반품', '교환', '환불', '리뷰', '후기',
+  '장바구니', '판매자', '단가', '금액', '상품명', '품명', '현금', '신용', '일시불', '할부', '회원',
+  '멤버십', '계산', '감사합니다', 'http', 'www', '거래', '매장', '점포', '고객', '번호',
+  '일시', '구매확정', '문의', '취소', '재구매', '다시담기', '상세', '옵션', '택배', '운송장', '합 계',
+]
+
+// 쇼핑몰 배송 꼬리표(이미지 배지를 글자로 읽은 것 포함). 줄에서 먼저 지운다.
+// 예: '🚀로켓 새벽 탐사 샘물' → '탐사 샘물'. 지우지 않으면 '배송'이 들어간 품목 줄이 통째로 건너뛰어진다.
+const BADGE_PATTERN =
+  /🚀|판매자\s*로켓|로켓\s*(배송|프레시|새벽|와우|직구|설치|럭셔리)?|(새벽|당일|무료|일반)\s*배송|오늘\s*출발|내일\s*도착/g
+
+// 영수증 맨 위에 매장 이름만 있는 줄
+const STORE_NAMES = [
+  '이마트', '이마트24', '홈플러스', '롯데마트', '코스트코', '트레이더스', '노브랜드', '다이소', '올리브영',
+  'gs25', 'cu', '세븐일레븐', '7-eleven', '미니스톱', '하나로마트',
+]
+
+// 개수를 알려주는 줄 (예: '1 개', '수량 2', '옵션: 페퍼민트 / 2개')
+const QUANTITY_PATTERNS = [/수량\s*[:：]?\s*(\d{1,2})/, /(\d{1,2})\s*개(?!월)/, /[x×]\s*(\d{1,2})\b/i]
+
+function pad(n: number) {
+  return String(n).padStart(2, '0')
+}
+
+function validDate(y: number, m: number, d: number) {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null
+  return `${y}-${pad(m)}-${pad(d)}`
+}
+
+// 한 줄에서 날짜 찾기. 연도가 없으면 올해로 보고, 오늘보다 뒤면 작년으로 본다.
+function findDate(line: string, today: string): string | null {
+  const full = line.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/)
+  if (full) return validDate(Number(full[1]), Number(full[2]), Number(full[3]))
+
+  const short = line.match(/(?:^|[^\d])(\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[^\d]|$)/)
+  if (short && Number(short[1]) >= 20 && Number(short[1]) <= 39) {
+    return validDate(2000 + Number(short[1]), Number(short[2]), Number(short[3]))
+  }
+
+  const monthDay = line.match(/(\d{1,2})\s*[./월]\s*(\d{1,2})\s*일?/)
+  if (monthDay) {
+    const year = Number(today.slice(0, 4))
+    const date = validDate(year, Number(monthDay[1]), Number(monthDay[2]))
+    if (date && date > today) return validDate(year - 1, Number(monthDay[1]), Number(monthDay[2]))
+    return date
+  }
+  return null
+}
+
+// 산 날짜: 주문·결제·거래 같은 말이 있는 줄의 날짜를 먼저, 없으면 연도가 있는 첫 날짜
+function findPurchaseDate(lines: string[], today: string) {
+  for (const line of lines) {
+    if (/주문|결제|구매|거래|일시|판매|승인/.test(line)) {
+      const date = findDate(line, today)
+      if (date && date <= today) return date
+    }
+  }
+  for (const line of lines) {
+    if (/20\d{2}/.test(line)) {
+      const date = findDate(line, today)
+      if (date && date <= today) return date
+    }
+  }
+  return null
+}
+
+function findQuantity(text: string) {
+  for (const pattern of QUANTITY_PATTERNS) {
+    const m = text.match(pattern)
+    if (m) {
+      const n = Number(m[1])
+      if (n >= 1 && n <= 99) return n
+    }
+  }
+  return null
+}
+
+// 개수만 알려주는 줄인지 (가격이 함께 있거나, '수량'이 있거나, 'N개'만 있는 줄)
+// '2L, 18개' 같은 규격 줄은 개수로 보지 않는다
+function isQuantityLine(line: string) {
+  return /\d{1,3}(,\d{3})+|\d\s*원|수량/.test(line) || /^\s*\d{1,2}\s*개\s*$/.test(line)
+}
+
+const isNumberToken = (t: string) => /^[\d,.]+(원)?$/.test(t)
+const isPriceToken = (t: string) => /^\d{1,3}(,\d{3})+(원)?$/.test(t) || /^\d{3,}(원)?$/.test(t)
+const letterCount = (s: string) => (s.match(/[가-힣a-zA-Z]/g) ?? []).length
+const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length
+
+// 한 줄을 품목 이름과 개수로 나눈다. 품목이 아니면 name이 ''.
+function parseLine(raw: string) {
+  let line = raw
+    .replace(/^\s*[[(（【][^\])）】]{0,12}[\])）】]\s*/, '') // 앞쪽 [무료배송], (광고) 같은 꼬리표
+    .replace(/\b\d{8,14}\b/g, ' ') // 바코드
+    .replace(/^[^0-9a-zA-Z가-힣[(（【]+/, '') // 앞쪽 점·기호 (상품 사진 옆 점, ·, * 등)
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const tokens = line.split(' ').filter(Boolean)
+  // 한글 이름 앞의 군더더기 조각을 지움. 뒤에 한글이 남아 있을 때만 지운다.
+  // - 번호: '001', '1.', '2'
+  // - 기호: '*', '#', 'P' 같은 면세·행사 표시
+  // - 짧은 영문·괄호 조각: 배지·점을 잘못 읽은 것 (예: 'AE', '(ME)', 'e')
+  // - 짧은 괄호 꼬리표: '[새벽]', '(광고)'
+  const isJunk = (t: string) =>
+    /^\d{1,3}[.)]?$/.test(t) ||
+    /^([*#•·\-]+|P)$/.test(t) ||
+    /^[(（[]?[A-Za-z]{1,3}[)）\]]?[.,:]?$/.test(t) ||
+    /^[[(（【][^\])）】]{1,6}[\])）】]$/.test(t)
+  while (tokens.length > 1 && isJunk(tokens[0]) && tokens.slice(1).some((t) => hangulCount(t) > 0)) {
+    tokens.shift()
+  }
+
+  // 앞에서부터 숫자 칸이 나오기 전까지가 이름
+  const nameTokens: string[] = []
+  let i = 0
+  while (i < tokens.length && !isNumberToken(tokens[i])) {
+    nameTokens.push(tokens[i])
+    i++
+  }
+  const restTokens = tokens.slice(i)
+
+  // 이름 뒤 숫자들 중 가격 옆의 작은 수를 개수로 본다 (예: '9,900 1 9,900' / '1 23,900 23,900')
+  let quantity: number | null = null
+  const hasPrice = restTokens.some(isPriceToken)
+  if (hasPrice) {
+    const small = restTokens.find((t) => /^\d{1,2}$/.test(t) && Number(t) >= 1)
+    if (small) quantity = Number(small)
+  }
+
+  line = nameTokens.join(' ').replace(/[,·/\s]+$/, '').trim()
+  return { name: line, quantity }
+}
+
+export function parsePurchaseText(text: string, today: string): ParsedPurchase {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+  const date = findPurchaseDate(lines, today)
+  const items: ParsedItem[] = []
+
+  for (const original of lines) {
+    const raw = original.replace(BADGE_PATTERN, ' ').trim()
+    if (!raw) continue
+    const compact = raw.toLowerCase().replace(/\s/g, '')
+    const tagless = compact.replace(/^[[(（【][^\])）】]{0,12}[\])）】]/, '')
+
+    // 건너뛸 줄. 단, 개수만 알려주는 줄이면 바로 앞 품목의 개수로 쓴다.
+    if (SKIP_WORDS.some((w) => tagless.includes(w.replace(/\s/g, '')))) {
+      const q = /옵션|수량/.test(compact) ? findQuantity(raw) : null
+      if (q && items.length > 0) items[items.length - 1].quantity = q
+      continue
+    }
+
+    const { name, quantity } = parseLine(raw)
+
+    // 이름이 없거나 너무 짧으면, 개수 줄인지 확인 (예: '15,900 원 1 개')
+    if (letterCount(name) < 2 || (hangulCount(name) < 2 && letterCount(name) < 4)) {
+      const q = isQuantityLine(raw) ? findQuantity(raw) : null
+      if (q && items.length > 0) items[items.length - 1].quantity = q
+      continue
+    }
+
+    // 글자보다 기호가 너무 많으면 글자 인식 찌꺼기로 보고 버림
+    const symbols = (name.match(/[^0-9a-zA-Z가-힣\s]/g) ?? []).length
+    if (symbols > name.length * 0.3) continue
+
+    // 영수증 맨 위 매장 이름 (예: '이마트 성수점', 'GS25')
+    if (/(점|지점|본점)$/.test(name) || STORE_NAMES.includes(name.replace(/\s/g, '').toLowerCase())) {
+      continue
+    }
+
+    items.push({ name: name.slice(0, 60), quantity: quantity ?? 1 })
+  }
+
+  // 같은 품목이 여러 번 나오면 개수를 더해서 하나로 (예: 같은 물건을 분리 배송으로 3번 받음)
+  const merged: ParsedItem[] = []
+  for (const item of items) {
+    const key = item.name.replace(/\s/g, '')
+    const same = merged.find((m) => m.name.replace(/\s/g, '') === key)
+    if (same) same.quantity = Math.min(99, same.quantity + item.quantity)
+    else merged.push({ ...item })
+  }
+
+  return { date, items: merged }
+}

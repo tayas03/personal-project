@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
@@ -13,10 +13,19 @@ import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import FieldLabel from '@/components/FieldLabel'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
+import PurchaseImport from '@/components/PurchaseImport'
+import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
+import {
+  findSimilarProduct,
+  guessProduct,
+  type ExistingProduct,
+} from '@/utils/purchaseImport/guessProduct'
 
 // 여러 개 한 번에 등록
 // - 품목을 여러 줄로 넣고, 체크한 줄만 데이터베이스 함수 register_products 한 번으로 저장한다.
 // - 하나라도 실패하면 아무것도 저장되지 않는다.
+// - 구매 내역(영수증·주문 캡처·붙여넣기)으로 목록을 미리 채울 수 있다. 이미 등록된 물건과 이름이 비슷하면
+//   "기존 물건에 샀어요 기록 추가"와 "새 물건으로 등록" 중 고른다.
 
 type Row = {
   key: number // 화면에서 줄을 구분하는 번호 (저장하지 않음)
@@ -26,6 +35,8 @@ type Row = {
   expectedDays: number
   quantity: number
   purchasedAt: string
+  match: ExistingProduct | null // 이름이 비슷한 기존 물건 (구매 내역으로 채운 줄만)
+  useExisting: boolean // true면 새 물건 대신 match에 구매 기록만 추가
 }
 
 const MAX_ROWS = 50 // 데이터베이스 함수의 한 번 저장 한도와 같음
@@ -36,11 +47,12 @@ const ROW_GRID =
 
 // 저장 전 줄 확인. 문제가 있으면 안내 문구, 없으면 null
 function rowProblem(row: Row) {
+  if (!Number.isInteger(row.quantity) || row.quantity < 1) return '개수는 1 이상이어야 해요.'
+  if (!row.purchasedAt) return '산 날짜를 골라 주세요.'
+  if (row.match && row.useExisting) return null // 기존 물건에 기록만 추가하면 이름·사용 기간은 안 씀
   if (!row.name.trim()) return '이름을 입력해 주세요.'
   if (!Number.isInteger(row.expectedDays) || row.expectedDays < 1)
     return '사용 기간은 1일 이상이어야 해요.'
-  if (!Number.isInteger(row.quantity) || row.quantity < 1) return '개수는 1 이상이어야 해요.'
-  if (!row.purchasedAt) return '산 날짜를 골라 주세요.'
   return null
 }
 
@@ -52,6 +64,15 @@ export default function BulkRegisterPage() {
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [errorKey, setErrorKey] = useState<number | null>(null) // 문제가 있는 줄
+  const [existing, setExisting] = useState<ExistingProduct[]>([]) // 이미 등록된 물건 (예시 물건 제외)
+
+  useEffect(() => {
+    createClient()
+      .from('products')
+      .select('id, name')
+      .eq('is_sample', false)
+      .then(({ data }) => setExisting(data ?? []))
+  }, [])
 
   const makeRow = (fields: Partial<Row> = {}): Row => ({
     key: nextKey.current++,
@@ -61,6 +82,8 @@ export default function BulkRegisterPage() {
     expectedDays: 30,
     quantity: 1,
     purchasedAt: getTodayString(),
+    match: null,
+    useExisting: false,
     ...fields,
   })
 
@@ -68,6 +91,26 @@ export default function BulkRegisterPage() {
     setErrorMessage('')
     setErrorKey(null)
     setRows((prev) => [...prev, ...newRows.slice(0, MAX_ROWS - prev.length)])
+  }
+
+  // 구매 내역에서 읽은 품목을 줄로 넣음. 분류·사용 기간은 이름으로 짐작하고, 비슷한 기존 물건이 있으면 연결
+  const handleParsed = (result: ParsedPurchase) => {
+    const room = MAX_ROWS - rows.length
+    const newRows = result.items.slice(0, room).map((item) => {
+      const guess = guessProduct(item.name)
+      const match = findSimilarProduct(item.name, existing)
+      return makeRow({
+        name: item.name,
+        quantity: item.quantity,
+        category: guess.category,
+        expectedDays: guess.days,
+        purchasedAt: result.date ?? getTodayString(),
+        match,
+        useExisting: match !== null,
+      })
+    })
+    addRows(newRows)
+    return newRows.length
   }
 
   const togglePicked = (name: string) =>
@@ -126,13 +169,17 @@ export default function BulkRegisterPage() {
 
     const { ids, error } = await registerProducts(
       supabase,
-      checkedRows.map((r) => ({
-        name: r.name.trim(),
-        category: r.category,
-        expected_days: r.expectedDays,
-        quantity: r.quantity,
-        purchased_at: r.purchasedAt,
-      }))
+      checkedRows.map((r) =>
+        r.match && r.useExisting
+          ? { product_id: r.match.id, quantity: r.quantity, purchased_at: r.purchasedAt }
+          : {
+              name: r.name.trim(),
+              category: r.category,
+              expected_days: r.expectedDays,
+              quantity: r.quantity,
+              purchased_at: r.purchasedAt,
+            }
+      )
     )
 
     if (error) {
@@ -179,6 +226,8 @@ export default function BulkRegisterPage() {
         <p className="text-sm text-ink/60 md:hidden">
           체크한 품목만 한 번에 저장해요. 하나라도 실패하면 아무것도 저장되지 않아요.
         </p>
+
+        <PurchaseImport onParsed={handleParsed} />
 
         {/* 자주 사는 물건 여러 개 골라 넣기 */}
         <section className={`${cardClass} flex flex-col gap-3`}>
@@ -294,6 +343,7 @@ export default function BulkRegisterPage() {
                           className={inputClass}
                           placeholder="예: 휴지 30롤"
                           value={row.name}
+                          disabled={row.useExisting}
                           onChange={(e) => updateRow(row.key, { name: e.target.value })}
                         />
                       </label>
@@ -303,6 +353,7 @@ export default function BulkRegisterPage() {
                         <select
                           className={inputClass}
                           value={row.category}
+                          disabled={row.useExisting}
                           onChange={(e) => updateRow(row.key, { category: e.target.value })}
                         >
                           {CATEGORIES.map((c) => (
@@ -323,6 +374,7 @@ export default function BulkRegisterPage() {
                               min={1}
                               className={`${inputClass} min-w-0`}
                               value={String(row.expectedDays)}
+                          disabled={row.useExisting}
                               onChange={(e) =>
                                 updateRow(row.key, { expectedDays: Number(e.target.value) })
                               }
@@ -357,6 +409,32 @@ export default function BulkRegisterPage() {
                         />
                       </label>
                     </div>
+
+                    {row.match && (
+                      <div className="mt-3 flex flex-col gap-2 rounded-lg border border-tide/30 bg-tide/5 p-3 text-sm md:flex-row md:items-center md:justify-between">
+                        <span>
+                          이미 등록된 <strong>‘{row.match.name}’</strong> 물건과 이름이 비슷해요.
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateRow(row.key, { useExisting: true })}
+                            aria-pressed={row.useExisting}
+                            className={`rounded-full px-3 py-1.5 ${choiceClass(row.useExisting)}`}
+                          >
+                            기존 물건에 샀어요 기록 추가
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateRow(row.key, { useExisting: false })}
+                            aria-pressed={!row.useExisting}
+                            className={`rounded-full px-3 py-1.5 ${choiceClass(!row.useExisting)}`}
+                          >
+                            새 물건으로 등록
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

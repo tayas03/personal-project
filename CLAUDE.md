@@ -35,6 +35,7 @@
 | 로그인·데이터 | Supabase Auth(Google), Postgres, RLS, @supabase/ssr |
 | 알림 | Supabase Edge Functions, Supabase Cron, Resend |
 | 배포 | GitHub → Vercel 자동 배포 |
+| 글자 인식 | Tesseract.js 7.0.0 (브라우저 안, 구매 내역으로 채우기) |
 
 ## 주요 파일
 
@@ -60,6 +61,10 @@
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
+| `src/utils/purchaseImport/readImage.ts` | 사진 → 글자 (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px). AI로 바꿀 때 이 파일만 교체 |
+| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침 |
+| `src/utils/purchaseImport/guessProduct.ts` | 이름 → 분류·사용 기간 짐작(낱말 표 `RULES`), 비슷한 기존 물건 찾기 |
+| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타): 영수증 사진 / 주문 캡처 / 글자 붙여넣기 |
 | `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
@@ -100,6 +105,12 @@
 - 물건을 삭제하면 행을 지운 뒤 사진 파일도 지운다. 등록이 실패해 되돌릴 때도 사진을 지운다.
 - 화면에서는 `createSignedUrls`로 1시간짜리 주소를 받아 `<img>`로 보여준다(`next/image` 아님).
 - 알림 메일에는 사진을 넣지 않는다.
+
+구매 내역으로 채우기(베타):
+
+- 영수증·주문 캡처 사진과 붙여넣은 글자는 브라우저 안에서만 읽는다. 서버(Supabase Storage 포함)에 올리거나 저장하지 않는다. 카드 번호 일부, 매장·주소 정보가 들어 있을 수 있다.
+- 자동 저장하지 않는다. 여러 개 등록 화면 목록만 채우고, 사용자가 확인·수정한 뒤 저장한다.
+- 이름이 비슷한 기존 물건이 있으면 줄마다 "기존 물건에 샀어요 기록 추가"(기본) / "새 물건으로 등록"을 고른다. 기존 쪽은 `register_products`에 `product_id`로 넘긴다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
 ## 다음 구매일 계산 규칙
@@ -164,12 +175,13 @@
 
 - [x] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`)
 - [x] `docs/` 문서를 현재 구현에 맞게 갱신 (초안은 `docs/archive/`로 이동)
-- [ ] AI 주문 내역 정리: 주문 내용 텍스트를 붙여넣으면 이름·개수·날짜를 뽑아 등록 폼 채우기. Claude API 키가 준비되면 진행, 키는 서버 쪽에서만 사용
+- [ ] AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용
 - [x] 물건 사진 직접 올리기(Supabase Storage)
 - [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송)
 - [ ] 아이폰 홈 화면 앱에서 로그인 흐름 점검
 - [x] 물건 등록을 데이터베이스 함수 하나로 처리해서 중간 실패 완전히 막기 (`register_products`, 등록·여러 개 등록 화면이 사용)
-- [ ] 구매 내역으로 목록 미리 채우기 (베타): 영수증 사진, 주문 내역 캡처, 주문 내역 글자 붙여넣기 → 여러 개 등록 화면 목록 채우기. 사진은 브라우저 안에서만 읽고 서버에 올리지 않는다
+- [x] 구매 내역으로 목록 미리 채우기 (베타): 영수증 사진, 주문 내역 캡처, 주문 내역 글자 붙여넣기 → 여러 개 등록 화면 목록 채우기
+- [ ] 실제 영수증·주문 캡처·붙여넣기로 정확도 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기
 - [x] `refill-me` 폴더 삭제 (안에 있던 빈 `.env.local`과 함께 지움)
 
 쿠팡·네이버쇼핑 주문 내역 자동 가져오기는 공개 API가 없고 페이지를 긁어오는 방식은 약관 문제가 있어 하지 않기로 했다. 쇼핑몰은 사용자가 저장한 상품 링크로만 연결한다.

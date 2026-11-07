@@ -13,4 +13,4 @@ export const cardClass = 'rounded-xl border border-ink/10 bg-white p-5 md:p-6'
 
 // 글자·날짜·숫자 입력 칸
 export const inputClass =
-  'w-full rounded-lg border border-ink/15 bg-white px-3.5 py-2.5 outline-none focus:border-tide focus:ring-2 focus:ring-tide/20'
+  'w-full rounded-lg border border-ink/15 bg-white px-3.5 py-2.5 outline-none focus:border-tide focus:ring-2 focus:ring-tide/20 disabled:bg-mist disabled:text-ink/50'
