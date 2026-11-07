@@ -62,7 +62,7 @@ export default function PurchaseImport({
       const { text, cropLine } = await readImageText(file, setProgress)
       applyText(text, cropLine)
     } catch {
-      setError('사진을 읽지 못했어요. 다른 사진으로 하거나 [글자 붙여넣기]를 써 보세요.')
+      setError('사진을 읽지 못했어요. 휴대폰에서 사진 속 글자를 복사해 [글자 붙여넣기]로 넣어 보세요.')
     }
     setProgress(null)
   }
@@ -122,14 +122,43 @@ export default function PurchaseImport({
               <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={busy} />
             </label>
           </div>
+          <p className="rounded-lg bg-mist px-4 py-3 text-sm text-ink/70">
+            💡 사진으로 읽으면 이름이 틀릴 때가 많아요. 휴대폰에서 사진 속 글자를 복사해 붙여넣으면 훨씬 정확해요.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setMode('paste')
+                setError('')
+              }}
+              disabled={busy}
+              className="font-semibold text-tide underline underline-offset-2"
+            >
+              글자 붙여넣기로 하기
+            </button>
+          </p>
         </div>
       )}
 
       {mode === 'paste' && (
         <div className="flex flex-col gap-2">
-          <p className="text-sm text-ink/60">
-            주문 내역 화면에서 주문 날짜부터 상품 이름까지 드래그해 복사한 뒤 붙여넣어 주세요. 사진보다 정확해요.
-          </p>
+          <div className="rounded-lg bg-mist px-4 py-3 text-sm text-ink/70">
+            <p className="font-semibold text-ink">사진 속 글자 복사하는 방법</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              <li>
+                <b>아이폰</b>: 사진 앱에서 영수증·주문 캡처 사진 열기 → 글자를 길게 누르기 → [모두 선택] → [복사]
+              </li>
+              <li>
+                <b>갤럭시</b>: 갤러리에서 사진 열기 → 오른쪽 아래 [T] 버튼 → [모두 선택] → [복사]
+              </li>
+              <li>
+                <b>다른 안드로이드</b>: Google 렌즈로 사진 열기 → [텍스트] → [모두 선택] → [복사]
+              </li>
+              <li>
+                <b>컴퓨터</b>: 쇼핑몰 주문 내역 화면에서 주문 날짜부터 상품 이름까지 드래그해 복사
+              </li>
+            </ul>
+            <p className="mt-1">복사한 다음 아래 칸을 길게 눌러 [붙여넣기] 하세요.</p>
+          </div>
           <textarea
             className={`${inputClass} min-h-36`}
             placeholder={'예)\n2026. 10. 28 주문\n코디 순수 3겹 데코 화장지 30m, 30롤, 1팩\n15,900 원 1 개'}

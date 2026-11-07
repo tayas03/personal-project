@@ -62,9 +62,9 @@
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
 | `src/utils/categories.ts` | 분류 다섯 가지 `CATEGORIES`, `Category` 타입 (등록·여러 개 등록·정보 화면, `quickProducts.ts`가 같이 씀) |
 | `src/utils/purchaseImport/readImage.ts` | 사진 → `{ text, cropLine }` (Tesseract.js `kor+eng`, 회색조·긴 쪽 2400px, 확신 점수 45 미만 낱말 제외). `cropLine(n)`은 n번째 줄의 사진 조각(data URL). AI로 바꿀 때 이 파일만 교체 |
-| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님 |
+| `src/utils/purchaseImport/parseText.ts` | 글자 → 산 날짜·품목·개수. 걸러 낼 낱말 `SKIP_WORDS`, 쇼핑몰 배지 `BADGE_PATTERN`, 매장 이름 `STORE_NAMES`. 같은 이름은 개수를 더해 합침. 한글 2글자 미만 줄은 품목 아님. 휴대폰 글자 복사처럼 줄이 나뉜 글자: 가격 줄 옆 숫자만 있는 줄은 개수, 규격(`SPEC_START`)으로 시작하거나 앞 줄이 쉼표로 끝나면 앞 이름에 이어 붙임 |
 | `src/utils/purchaseImport/guessProduct.ts` | 오타 고치기 `correctName`(한 글자씩 띄운 한글 붙이기, `RULES` 낱말·기존 물건 이름과 자음·모음 하나 차이면 교체), 이름 → 분류·사용 기간 짐작(낱말 표 `RULES`), 비슷한 기존 물건 찾기 |
-| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타): 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기], 영수증·주문 캡처 공용) / 글자 붙여넣기 |
+| `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자(베타): 사진으로 읽기([카메라로 찍기]·[사진으로 등록하기], 영수증·주문 캡처 공용, 붙여넣기 권하는 안내) / 글자 붙여넣기(아이폰·갤럭시·Google 렌즈·컴퓨터 복사 방법 안내) |
 | `src/utils/registerProducts.ts` | `register_products` 호출. 새 물건 품목, 기존 물건 구매 기록 추가 품목(`product_id`) 두 가지 |
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |

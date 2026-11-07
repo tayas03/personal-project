@@ -93,6 +93,15 @@ function isQuantityLine(line: string) {
   return /\d{1,3}(,\d{3})+|\d\s*원|수량/.test(line) || /^\s*\d{1,2}\s*개\s*$/.test(line)
 }
 
+// 가격이 들어 있는 줄인지 (예: '15,900 원', '4480원')
+const hasPrice = (line: string) => /\d{1,3}(,\d{3})+|\d\s*원/.test(line)
+
+// 가격만 있는 줄인지 (예: '4,480', '8,960 원'). 휴대폰 글자 인식은 영수증의 이름·가격·개수를 각각 다른 줄로 줄 때가 있다.
+const isPriceOnlyLine = (line: string) => /^[\d,.\s원]+$/.test(line) && /\d{1,3}(,\d{3})+|\d{3,}/.test(line)
+
+// 규격으로 시작하는 줄 (예: '30롤, 1팩', '2L x 6병'). 바로 앞 품목 이름이 길어서 다음 줄로 넘어간 것으로 본다.
+const SPEC_START = /^\d+(\.\d+)?\s*(롤|m|ml|mL|ML|L|l|g|kg|입|개입|매|팩|정|캡슐|포|병|캔|박스|세트|겹)(?![가-힣])/
+
 const isNumberToken = (t: string) => /^[\d,.]+(원)?$/.test(t)
 const isPriceToken = (t: string) => /^\d{1,3}(,\d{3})+(원)?$/.test(t) || /^\d{3,}(원)?$/.test(t)
 const hangulCount = (s: string) => (s.match(/[가-힣]/g) ?? []).length
@@ -128,6 +137,8 @@ function parseLine(raw: string) {
   while (tokens.length > 1 && isJunk(tokens[0]) && tokens.slice(1).some((t) => hangulCount(t) > 0)) {
     tokens.shift()
   }
+  // 이름 맨 앞에 붙은 면세·행사 표시 (예: '002 *오뚜기' → '오뚜기')
+  if (tokens.length > 0) tokens[0] = tokens[0].replace(/^[*#•·]+/, '')
 
   // 앞에서부터 숫자 칸이 나오기 전까지가 이름
   const nameTokens: string[] = []
@@ -156,10 +167,35 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
 
   const date = findPurchaseDate(lines, today)
   const items: ParsedItem[] = []
+  let sinceItem = Infinity // 마지막 품목 줄 뒤로 지나간 줄 수 (빈 줄 제외)
+  let prevRaw = '' // 바로 앞 줄
+  let prevPriceOnly = false // 바로 앞 줄이 가격만 있는 줄인지
 
   for (const [lineIndex, original] of allLines.entries()) {
     const raw = original.replace(BADGE_PATTERN, ' ').trim()
     if (!raw) continue
+
+    const result = readLine(raw, lineIndex)
+    if (result === 'item') sinceItem = 0
+    else if (result !== 'continued') sinceItem++
+    prevRaw = raw
+    prevPriceOnly = isPriceOnlyLine(raw)
+  }
+
+  // 한 줄을 보고 품목이면 items에 넣는다. 'item'(새 품목), 'continued'(앞 품목 이름에 이어 붙임), 'other'
+  function readLine(raw: string, lineIndex: number): 'item' | 'continued' | 'other' {
+    const last = items[items.length - 1]
+
+    // 숫자만 있는 줄 (예: '2'): 이름 → 가격 → 개수, 또는 이름 → 개수 → 가격 순서로 줄이 나뉜 영수증의 개수
+    if (/^\d{1,2}$/.test(raw)) {
+      const nextLine = allLines.slice(lineIndex + 1).find(Boolean) ?? ''
+      const n = Number(raw)
+      if (last && n >= 1 && ((sinceItem === 1 && prevPriceOnly) || (sinceItem === 0 && isPriceOnlyLine(nextLine)))) {
+        last.quantity = n
+      }
+      return 'other'
+    }
+
     const compact = raw.toLowerCase().replace(/\s/g, '')
     const tagless = compact.replace(/^[[(（【][^\])）】]{0,12}[\])）】]/, '')
 
@@ -167,7 +203,13 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
     if (SKIP_WORDS.some((w) => tagless.includes(w.replace(/\s/g, '')))) {
       const q = /옵션|수량/.test(compact) ? findQuantity(raw) : null
       if (q && items.length > 0) items[items.length - 1].quantity = q
-      continue
+      return 'other'
+    }
+
+    // 앞 품목 이름이 다음 줄로 넘어간 경우 이어 붙임 (예: '코디 순수 3겹 데코 화장지 30m,' + '30롤, 1팩')
+    if (last && sinceItem === 0 && !hasPrice(raw) && !isQuantityLine(raw) && (/,$/.test(prevRaw) || SPEC_START.test(raw))) {
+      last.name = `${last.name}, ${raw.replace(/[,·/\s]+$/, '')}`.replace(/,\s*,/g, ',').slice(0, 60)
+      return 'continued'
     }
 
     const { name, quantity } = parseLine(raw)
@@ -177,19 +219,20 @@ export function parsePurchaseText(text: string, today: string): ParsedPurchase {
     if (hangulCount(name) < 2) {
       const q = isQuantityLine(raw) ? findQuantity(raw) : null
       if (q && items.length > 0) items[items.length - 1].quantity = q
-      continue
+      return 'other'
     }
 
     // 글자보다 기호가 너무 많으면 글자 인식 찌꺼기로 보고 버림
     const symbols = (name.match(/[^0-9a-zA-Z가-힣\s]/g) ?? []).length
-    if (symbols > name.length * 0.3) continue
+    if (symbols > name.length * 0.3) return 'other'
 
     // 영수증 맨 위 매장 이름 (예: '이마트 성수점', 'GS25')
     if (/(점|지점|본점)$/.test(name) || STORE_NAMES.includes(name.replace(/\s/g, '').toLowerCase())) {
-      continue
+      return 'other'
     }
 
     items.push({ name: name.slice(0, 60), quantity: quantity ?? 1, lineIndex })
+    return 'item'
   }
 
   // 같은 품목이 여러 번 나오면 개수를 더해서 하나로 (예: 같은 물건을 분리 배송으로 3번 받음)
