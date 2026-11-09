@@ -22,13 +22,14 @@ import {
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
-// - 넓은 화면(md 이상): 로고 + 탭(대시보드, 물건 등록, 선택된 탭 밑줄) + [내 계정]
+// - 넓은 화면(md 이상): 로고 + 탭(대시보드, 장보기, 물건 등록, 선택된 탭 밑줄) + [내 계정]
 // 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
-type NavKey = 'dashboard' | 'new'
+type NavKey = 'dashboard' | 'shopping' | 'new'
 
 const TABS: { key: NavKey; href: string; label: string }[] = [
   { key: 'dashboard', href: '/dashboard', label: '대시보드' },
+  { key: 'shopping', href: '/shopping', label: '장보기' },
   { key: 'new', href: '/products/new', label: '물건 등록' },
 ]
 

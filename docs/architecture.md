@@ -54,6 +54,8 @@ flowchart LR
 | `src/app/login/page.tsx` | 로그인 화면 |
 | `src/app/auth/callback/route.ts` | Google 로그인 후 세션 저장 |
 | `src/app/dashboard/page.tsx` | 대시보드 |
+| `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + 직접 담은 물건 체크리스트, 체크한 물건을 `register_products`(`product_id`)로 한 번에 구매 기록. 체크·담은 물건·개수·낸 돈은 `localStorage`(`refillme-shopping-사용자ID`)에만 저장 |
+| `src/utils/dday.ts` | D-day 글자, 남은 양 문구, 게이지·배지 색 (대시보드·장보기 공용) |
 | `src/app/products/new/page.tsx` | 물건 등록. 구매 내역으로 채우기(`PurchaseImport` `target="form"` `collapsible`)로 칸 채우기, 비슷한 기존 물건이면 `register_products`에 `product_id`로 구매 기록만 추가 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 (수정, 구매 기록 고치기·추가·삭제, 물건 삭제). 구매 기록은 `purchases`에 바로 update·insert·delete하고 구매 기록만 다시 불러온다 |

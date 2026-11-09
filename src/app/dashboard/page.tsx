@@ -25,8 +25,15 @@ import Wave from '@/components/Wave'
 import { HeadlineSkeleton, ProductCardSkeleton } from '@/components/LoadingSkeleton'
 import BoughtDialog from '@/components/BoughtDialog'
 import { formatWon } from '@/utils/money'
+import {
+  badgeStyle,
+  dDayText,
+  formatMonthDay,
+  levelColor,
+  remainingText,
+  type Schedule,
+} from '@/utils/dday'
 
-type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
 // 대시보드에서만 쓰는 칸(is_sample)을 더한 물건 타입
 type DashboardProduct = ProductWithPurchases & { is_sample: boolean }
@@ -44,37 +51,6 @@ const SEARCH_MIN = 4 // 물건이 이만큼 있을 때부터 찾기·분류 거�
 
 // 찾기 비교용: 띄어쓰기를 빼고 소문자로
 const normalize = (text: string) => text.toLowerCase().replace(/\s/g, '')
-
-// '2026-12-03' → '12월 3일'
-function formatMonthDay(dateStr: string) {
-  const [, m, d] = dateStr.split('-').map(Number)
-  return `${m}월 ${d}일`
-}
-
-function dDayText(daysLeft: number) {
-  if (daysLeft > 0) return `D-${daysLeft}`
-  if (daysLeft === 0) return 'D-DAY'
-  return `D+${Math.abs(daysLeft)}`
-}
-
-function remainingText(daysLeft: number) {
-  if (daysLeft > 0) return `약 ${daysLeft}일분 남았어요`
-  if (daysLeft === 0) return '오늘쯤 다 쓸 것 같아요'
-  return `예상보다 ${Math.abs(daysLeft)}일 지났어요`
-}
-
-// 게이지 색: 넉넉함(초록) → 곧 떨어짐(주황) → 다 씀(빨강)
-function levelColor(schedule: Schedule) {
-  if (schedule.daysLeft <= 0) return 'bg-out'
-  if (schedule.isDue) return 'bg-soon'
-  return 'bg-plenty'
-}
-
-function badgeStyle(schedule: Schedule) {
-  if (schedule.daysLeft <= 0) return 'bg-out text-white'
-  if (schedule.isDue) return 'bg-soon text-ink'
-  return 'bg-plenty/15 text-plenty'
-}
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -340,6 +316,17 @@ export default function DashboardPage() {
           <>
             {/* 이번 달 지출 (가격을 넣은 구매 기록이 하나라도 있을 때) */}
             {spending && <SpendingCard spending={spending} />}
+
+            {/* 휴대폰: 장보기 목록 입구 (넓은 화면은 위쪽 메뉴의 [장보기] 탭) */}
+            <Link
+              href="/shopping"
+              className="flex items-center justify-between gap-3 rounded-xl border border-ink/10 bg-white px-5 py-4 hover:border-tide md:hidden"
+            >
+              <span className="font-semibold">🛒 장보기 목록</span>
+              <span className="text-sm text-ink/60">
+                {dueRows.length > 0 ? `살 물건 ${dueRows.length}개 →` : '열기 →'}
+              </span>
+            </Link>
 
             {/* 알약 모양 전환 버튼 */}
             <div
