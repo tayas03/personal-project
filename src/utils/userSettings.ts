@@ -52,3 +52,26 @@ export const setEmailReminders = (supabase: SupabaseClient, userId: string, on: 
 
 export const setReminderHour = (supabase: SupabaseClient, userId: string, hour: number) =>
   saveSettings(supabase, userId, { reminder_hour: hour })
+
+// 캘린더 구독 주소용 비밀 토큰 읽기. 설정 줄이 없으면 만든다 (토큰은 데이터베이스가 자동으로 채움). 실패하면 null
+export async function getCalendarToken(supabase: SupabaseClient, userId: string) {
+  const read = () =>
+    supabase.from('user_settings').select('calendar_token').eq('user_id', userId).maybeSingle()
+  let { data, error } = await read()
+  if (!error && !data) {
+    const created = await supabase.from('user_settings').insert({ user_id: userId })
+    if (created.error) return null
+    ;({ data, error } = await read())
+  }
+  return error ? null : ((data?.calendar_token as string | undefined) ?? null)
+}
+
+// 캘린더 주소 새로 만들기 (예전 주소는 더 이상 안 열림). 실패하면 null
+export async function resetCalendarToken(supabase: SupabaseClient, userId: string) {
+  const token = crypto.randomUUID()
+  const { error } = await supabase
+    .from('user_settings')
+    .update({ calendar_token: token, updated_at: new Date().toISOString() })
+    .eq('user_id', userId)
+  return error ? null : token
+}

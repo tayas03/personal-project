@@ -78,8 +78,12 @@
 | `src/utils/priceStats.ts` | 가격 기억과 비교. 1개 가격(낸 돈 ÷ 개수) 기준 `getPriceInfo`(지난번·가장 쌀 때·평균, 가격 없는 기록 제외), `comparePrice`(비싸요/싸요/같아요/가장 싸게) |
 | `src/components/PriceHint.tsx` | 낸 돈 칸 아래 "지난번 1개 ○원 · 가장 쌀 때 ○원" + 넣은 값 비교(싸면 plenty, 비싸면 out). [샀어요] 입력 창·장보기 목록에서 사용 |
 | `src/components/BoughtDialog.tsx` | [샀어요] 입력 창(개수 −/+, 낸 돈, `PriceHint`). 휴대폰은 아래에서 올라오고 넓은 화면은 가운데, 바깥·Esc로 닫힘 |
-| `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getUserSettings`(줄이 없으면 받기·오전 9시), `setEmailReminders`·`setReminderHour`(넘긴 칸만 upsert), 고를 수 있는 시간 `REMINDER_HOURS`, `hourLabel`(알림 함수에도 같은 함수가 있음) |
+| `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getCalendarToken`(줄이 없으면 만듦)·`resetCalendarToken`, `getUserSettings`(줄이 없으면 받기·오전 9시), `setEmailReminders`·`setReminderHour`(넘긴 칸만 upsert), 고를 수 있는 시간 `REMINDER_HOURS`, `hourLabel`(알림 함수에도 같은 함수가 있음) |
 | `supabase/sql/user_settings.sql` | `user_settings` 테이블·RLS 정책 SQL 사본 |
+| `src/app/api/calendar/[token]/route.ts` | 캘린더 구독 주소 `/api/calendar/<토큰>.ics`. anon 키로 `calendar_products(토큰)`을 불러 `buildCalendar`로 .ics를 돌려줌(로그인 없음, 매번 새로) |
+| `src/utils/ics.ts` | `.ics` 만들기: 물건마다 다 쓰는 날 하루 종일 일정("🛒 이름 다 쓸 때쯤", 다 썼으면 "다 썼어요 · 지금 사기"), 75바이트 줄 접기, CRLF |
+| `src/components/CalendarDialog.tsx` | 계정 메뉴 [📅 캘린더에 연결] 창: 아이폰·맥(webcal), 구글 캘린더(cid), 주소 복사, [주소 새로 만들기] |
+| `supabase/sql/calendar.sql` | `user_settings.calendar_token` 추가, `calendar_products(feed_token)` 함수(security definer, anon 실행 가능, 예시 물건 제외) SQL 사본 |
 | `public/sw.js` | 서비스 워커: 휴대폰 알림(웹 푸시) `{ title, body, url, tag }`을 받아 보여주고, 누르면 앱 창으로 이동 |
 | `src/utils/push.ts` | 휴대폰 알림 켜기·끄기(`enablePush`: 허용 요청 → 구독 → `push_subscriptions` upsert, `disablePush`), 상태(`getPushState`: 미설정·미지원·아이폰은 홈 화면 앱 필요·막힘·켬·끔), `showTestNotification`. 공개키 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` |
 | `src/components/PushToggle.tsx` | 계정 메뉴 "휴대폰 알림 받기" 스위치(이 기기에만) + [테스트 알림 보내기] |
@@ -106,13 +110,14 @@
 - **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `ran_out_at`([다 썼어요]를 누른 날, 다시 사면 null, 2026-11-09 추가), `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `price`(그 구매에서 낸 돈 전체(원), null 가능, 0~1억 check, 2026-11-07 추가), `created_at`. 가격은 다음 구매일 계산에 쓰지 않는다
 - **push_subscriptions**: `id`, `user_id`(기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `endpoint`(unique), `p256dh`, `auth`, `created_at`. 휴대폰 알림을 켠 기기마다 한 줄. RLS: 본인 조회·추가·수정·삭제. 알림 함수가 404·410 응답을 받으면 그 줄을 지운다. 사본은 `supabase/sql/push_subscriptions.sql`
-- **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
+- **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `calendar_token`(캘린더 구독 주소용 비밀 uuid, 기본 `gen_random_uuid()`, unique, 2026-11-09 추가), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
 규칙:
 
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+- 캘린더: `calendar_products(feed_token uuid)`는 security definer라 RLS를 거치지 않고, 토큰이 맞는 사람의 물건(예시 제외)과 구매 기록(날짜·개수만)을 JSON으로 돌려준다. anon도 실행 가능(캘린더 앱은 로그인 못 함). 토큰이 곧 비밀이라 [주소 새로 만들기]로 바꿀 수 있다. 사본은 `supabase/sql/calendar.sql`
 - 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.

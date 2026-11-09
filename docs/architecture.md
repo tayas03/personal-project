@@ -74,6 +74,8 @@ flowchart LR
 | `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
 | `src/components/BoughtDialog.tsx` | [샀어요] 입력 창 (개수, 낸 돈) |
 | `src/components/PriceInput.tsx` | 낸 돈 입력 칸 (`src/utils/money.ts`의 `parsePrice`·`formatWon`과 함께 씀) |
+| `src/app/api/calendar/[token]/route.ts`, `src/utils/ics.ts` | 캘린더 구독 주소. 비밀 토큰으로 데이터베이스 함수 `calendar_products`를 불러 물건마다 다 쓰는 날 일정을 담은 `.ics`를 만든다 |
+| `src/components/CalendarDialog.tsx` | 계정 메뉴의 캘린더 연결 창 |
 | `public/sw.js` | 서비스 워커. 휴대폰 알림을 받아 보여주고, 누르면 앱으로 이동 |
 | `src/utils/push.ts`, `src/components/PushToggle.tsx` | 휴대폰 알림 켜기·끄기(브라우저 구독을 `push_subscriptions`에 저장), 계정 메뉴 스위치와 테스트 알림 |
 | `src/components/LoadingSkeleton.tsx` | 대시보드·물건 정보 화면을 불러오는 동안 보여주는 회색 자리 표시 (진짜 화면과 같은 배치) |
@@ -129,6 +131,7 @@ flowchart LR
 | purchases | `created_at` | 만든 시각 |
 | push_subscriptions | `user_id`, `endpoint`, `p256dh`, `auth` | 휴대폰 알림을 켠 기기마다 한 줄 (알림 주소와 암호화 열쇠) |
 | user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
+| user_settings | `calendar_token` | 캘린더 구독 주소용 비밀 토큰 (사람마다 다름, 새로 만들 수 있음) |
 | user_settings | `email_reminders`, `reminder_hour`, `updated_at` | 메일 알림 받기(기본 true), 받을 시간(한국 시간 0~23, 기본 9), 바꾼 시각 |
 
 물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다. 설정은 `profiles` 대신 `user_settings`에 둔다. 줄이 없으면 기본값(메일 알림 받기)이고, 계정 메뉴에서 처음 바꿀 때 upsert로 줄이 생긴다. RLS 정책은 본인 줄 조회·추가·수정이고, SQL 사본은 `supabase/sql/user_settings.sql`이다.

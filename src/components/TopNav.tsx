@@ -20,11 +20,12 @@ import {
   type UserSettings,
 } from '@/utils/userSettings'
 import PushToggle from '@/components/PushToggle'
+import CalendarDialog from '@/components/CalendarDialog'
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
 // - 넓은 화면(md 이상): 로고 + 탭(대시보드, 장보기, 통계, 물건 등록, 선택된 탭 밑줄) + [내 계정]
-// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, 휴대폰 알림(이 기기), [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
+// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, 휴대폰 알림(이 기기), [📅 캘린더에 연결], [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
 type NavKey = 'dashboard' | 'shopping' | 'stats' | 'new'
 
@@ -56,6 +57,7 @@ export default function TopNav({
   // 메일 알림 설정: 'loading' = 확인 중, 'error' = 확인 실패
   const [settings, setSettings] = useState<UserSettings | 'loading' | 'error'>('loading')
   const [mailBusy, setMailBusy] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const mailOn = typeof settings === 'object' ? settings.emailReminders : null
 
   useEffect(() => {
@@ -253,6 +255,16 @@ export default function TopNav({
                   </label>
                 )}
                 <PushToggle userId={userId} menuOpen={menuOpen} />
+                <button
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setCalendarOpen(true)
+                  }}
+                  disabled={!userId}
+                  className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-mist disabled:text-ink/50"
+                >
+                  📅 캘린더에 연결
+                </button>
                 <div className="my-1 border-t border-ink/10" />
                 <button
                   onClick={handleSamples}
@@ -272,6 +284,7 @@ export default function TopNav({
           )}
         </div>
       </div>
+      {calendarOpen && userId && <CalendarDialog userId={userId} onClose={() => setCalendarOpen(false)} />}
     </nav>
   )
 }
