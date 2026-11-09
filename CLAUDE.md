@@ -49,7 +49,7 @@
 | `src/utils/dday.ts` | `dDayText`·`remainingText`·`formatMonthDay`·`levelColor`·`badgeStyle`·`Schedule` (대시보드·장보기 공용, 알림 메일에도 같은 글자) |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜·낸 돈(휴대폰 위아래, 태블릿·좁은 노트북 `md` 2열, 넓은 노트북 `xl` 한 줄 표 `TABLE_COLS`, 폭은 `wideWidth`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
-| `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록 [고치기]·[+ 지난 구매 추가]·[삭제](누르면 바로 저장, `purchaseProblem`으로 오늘 이후 날짜·개수 1~99 확인, 저장 후 `reloadPurchases`로 기록만 다시 읽음), 물건 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
+| `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록 카드 위 1개 가격 요약(지난번·가장 쌀 때·평균), 구매 기록 [고치기]·[+ 지난 구매 추가]·[삭제](누르면 바로 저장, `purchaseProblem`으로 오늘 이후 날짜·개수 1~99 확인, 저장 후 `reloadPurchases`로 기록만 다시 읽음), 물건 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
 | `src/app/icons/[size]/route.tsx` | 앱 아이콘 이미지 생성 (`/icons/192`, `/icons/512`, `/icons/180`) |
 | `src/app/manifest.ts`, `src/app/layout.tsx` | PWA 정보, 메타데이터, 테마 색 |
 | `src/app/globals.css` | Tailwind 4 불러오기와 색상 토큰 |
@@ -73,7 +73,9 @@
 | `supabase/sql/register_products.sql` | 데이터베이스 함수 SQL 사본. 함수를 고치면 사용자가 SQL Editor에서 다시 실행해야 반영된다 |
 | `src/utils/money.ts` | `formatWon`(8490 → 8,490원), `parsePrice`(입력 글자 → 숫자, 빈칸은 null, 쉼표·원 무시), `priceProblem`, `MAX_PRICE`(1억, DB check와 같음) |
 | `src/components/PriceInput.tsx` | 낸 돈 입력 칸(선택, 숫자 자판, 뒤에 '원'). 값은 글자로 들고 저장할 때 `parsePrice` |
-| `src/components/BoughtDialog.tsx` | [샀어요] 입력 창(개수 −/+, 낸 돈). 휴대폰은 아래에서 올라오고 넓은 화면은 가운데, 바깥·Esc로 닫힘 |
+| `src/utils/priceStats.ts` | 가격 기억과 비교. 1개 가격(낸 돈 ÷ 개수) 기준 `getPriceInfo`(지난번·가장 쌀 때·평균, 가격 없는 기록 제외), `comparePrice`(비싸요/싸요/같아요/가장 싸게) |
+| `src/components/PriceHint.tsx` | 낸 돈 칸 아래 "지난번 1개 ○원 · 가장 쌀 때 ○원" + 넣은 값 비교(싸면 plenty, 비싸면 out). [샀어요] 입력 창·장보기 목록에서 사용 |
+| `src/components/BoughtDialog.tsx` | [샀어요] 입력 창(개수 −/+, 낸 돈, `PriceHint`). 휴대폰은 아래에서 올라오고 넓은 화면은 가운데, 바깥·Esc로 닫힘 |
 | `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getUserSettings`(줄이 없으면 받기·오전 9시), `setEmailReminders`·`setReminderHour`(넘긴 칸만 upsert), 고를 수 있는 시간 `REMINDER_HOURS`, `hourLabel`(알림 함수에도 같은 함수가 있음) |
 | `supabase/sql/user_settings.sql` | `user_settings` 테이블·RLS 정책 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
@@ -127,9 +129,10 @@
 
 ## 다음 구매일 계산 규칙
 
-- 다음 구매일 = 마지막 구매일 + 1개 사용 기간 × 마지막 구매 개수
-- 1개 사용 기간: 구매 기록이 1개면 `expected_days`, 2개 이상이면 (구매 간격 ÷ 앞 구매 개수)의 최근 3개 평균. 간격 0일은 제외.
-- 알림 날짜 = 다음 구매일 − `remind_before_days`. `snoozed_until`이 더 늦으면 그 날짜.
+- 계산 전에 같은 날 산 기록은 개수를 더해 하나로 합친다(`mergeByDate`).
+- 재고를 쌓는 방식(2026-11-09): 1개는 입력한 `expected_days`만큼 쓴다. 산 날짜 순으로 `다 쓰는 날 = max(지금까지 다 쓰는 날, 산 날) + expected_days × 개수`. 구매 간격으로 사용 기간을 배우지 않는다(미리 사 두면 사용 기간이 엉뚱하게 짧아지는 문제가 있었음). 사용자 취지: 정확한 날짜가 아니라 "대략 이쯤 살 때"를 알려주는 것.
+- 알림 날짜 = max(다 쓰는 날 − `remind_before_days`, 마지막으로 산 날 + ceil((다 쓰는 날 − 마지막으로 산 날) ÷ 2)). 사자마자 "곧 사야 해요"가 되는 문제 방지. `snoozed_until`이 더 늦으면 그 날짜.
+- 게이지 기준(`totalDays`) = 다 쓰는 날 − 지금 재고를 쓰기 시작한 날. 날짜 표시는 올해가 아니면 연도를 붙인다(`formatMonthDay`).
 - [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 입력 창에서 개수·낸 돈(선택)을 받아 오늘 날짜로 구매 기록 추가, `snoozed_until`을 null로.
 - 이 규칙은 `restock.ts`와 알림 함수에 똑같이 들어 있다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
 

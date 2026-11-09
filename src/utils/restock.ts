@@ -4,6 +4,7 @@ export type Purchase = {
   purchased_at: string // 'YYYY-MM-DD'
   quantity: number
   price?: number | null // 그 구매에서 낸 돈 전체(원). 없으면 null (다음 구매일 계산에는 쓰지 않음)
+  created_at?: string // 기록을 넣은 시각. 같은 날 산 기록이 여럿일 때 순서를 정하는 데만 쓴다
 }
 
 export type ProductWithPurchases = {
@@ -39,48 +40,42 @@ export function getTodayString() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10)
 }
 
-function sortPurchases(purchases: Purchase[]) {
-  return [...purchases].sort((a, b) => a.purchased_at.localeCompare(b.purchased_at))
+// 산 날짜 순으로 정렬하고, 같은 날 산 기록은 개수를 더해 한 번에 산 것으로 합친다
+// (같은 날 1개씩 세 번 기록했으면 그날 3개를 산 것으로 계산)
+function mergeByDate(purchases: Purchase[]) {
+  const byDate = new Map<string, number>()
+  for (const p of purchases) byDate.set(p.purchased_at, (byDate.get(p.purchased_at) ?? 0) + p.quantity)
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([purchased_at, quantity]) => ({ purchased_at, quantity }))
 }
 
-// 1개를 며칠 쓰는지 계산
-// - 구매 기록이 1개면 사용자가 입력한 값 사용
-// - 2개 이상이면 최근 3번의 실제 구매 간격 평균 사용 (수량으로 나눠서 1개 기준으로 맞춤)
-export function getCycleDays(product: ProductWithPurchases) {
-  const sorted = sortPurchases(product.purchases)
-  if (sorted.length < 2) {
-    return { days: product.expected_days, learned: false }
-  }
-
-  const perUnitGaps: number[] = []
-  for (let i = 1; i < sorted.length; i++) {
-    const gap = toDayNumber(sorted[i].purchased_at) - toDayNumber(sorted[i - 1].purchased_at)
-    if (gap > 0) {
-      perUnitGaps.push(gap / sorted[i - 1].quantity)
-    }
-  }
-
-  if (perUnitGaps.length === 0) {
-    return { days: product.expected_days, learned: false }
-  }
-
-  const recent = perUnitGaps.slice(-3)
-  const average = recent.reduce((sum, v) => sum + v, 0) / recent.length
-  return { days: Math.max(1, Math.round(average)), learned: true }
-}
-
-// 다음 구매 예정일, 알림 날짜, 남은 일수 계산
+// 다음 구매 예정일, 알림 날짜, 남은 일수 계산 (재고를 쌓는 방식)
+// - 1개는 입력한 사용 기간(expected_days)만큼 쓴다고 본다. 정확한 사용 기간을 배우지 않고, 대략 언제쯤 살지 알려주는 용도
+// - 산 물건은 재고로 쌓인다: 아직 남아 있을 때 더 사면 남은 기간 뒤에 이어 붙이고, 다 쓴 뒤에 사면 그날부터 새로 센다
+//   예) 30일 쓰는 물건을 11/1에 1개, 11/10에 2개 → 11/1 + 30일 × 3개 = 1/30쯤 다 씀
 export function getSchedule(product: ProductWithPurchases, today = getTodayString()) {
-  const sorted = sortPurchases(product.purchases)
-  const last = sorted[sorted.length - 1]
+  const merged = mergeByDate(product.purchases)
+  const last = merged[merged.length - 1]
   if (!last) return null
 
-  const cycle = getCycleDays(product)
-  const nextDay = toDayNumber(last.purchased_at) + cycle.days * last.quantity
+  const cycleDays = Math.max(1, product.expected_days)
+  let runOutDay = -Infinity // 지금 가진 재고를 다 쓰는 날
+  let stockStartDay = 0 // 지금 재고를 쓰기 시작한 날 (게이지 계산용)
+  for (const p of merged) {
+    const day = toDayNumber(p.purchased_at)
+    if (day >= runOutDay) stockStartDay = day // 다 쓴 뒤에 샀으면 그날부터 새로
+    runOutDay = Math.max(runOutDay, day) + cycleDays * p.quantity
+  }
 
-  // 알림 날짜 = 다음 구매일 - 며칠 전 알림
+  const lastDay = toDayNumber(last.purchased_at)
+  const nextDay = runOutDay
+
+  // 알림 날짜 = 다 쓰는 날 - 며칠 전 알림
+  // 단, 마지막으로 산 날부터 남은 기간의 절반이 지나기 전에는 알리지 않음
+  // (사용 기간이 알림 시점보다 짧으면 사자마자 '곧 사야 해요'가 되는 문제 방지)
   // [아직 남았어요]로 미룬 날짜가 더 늦으면 그 날짜까지 미룸
-  let remindDay = nextDay - product.remind_before_days
+  let remindDay = Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
   if (product.snoozed_until) {
     remindDay = Math.max(remindDay, toDayNumber(product.snoozed_until))
   }
@@ -89,15 +84,15 @@ export function getSchedule(product: ProductWithPurchases, today = getTodayStrin
 
   return {
     lastPurchasedAt: last.purchased_at,
-    cycleDays: cycle.days,
-    cycleLearned: cycle.learned,
-    totalDays: cycle.days * last.quantity,
+    cycleDays,
+    totalDays: nextDay - stockStartDay, // 지금 재고로 쓸 수 있는 전체 기간 (게이지 기준)
     nextPurchaseDate: fromDayNumber(nextDay),
     remindDate: fromDayNumber(remindDay),
     daysLeft: nextDay - todayDay,
     isDue: todayDay >= remindDay,
   }
 }
+
 // 'YYYY-MM-DD'에 며칠을 더한 날짜
 export function addDays(dateStr: string, days: number) {
   return fromDayNumber(toDayNumber(dateStr) + days)

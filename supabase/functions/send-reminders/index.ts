@@ -50,30 +50,33 @@ function hourLabel(hour: number) {
   return `밤 ${hour - 12}시`
 }
 
-// 1개를 며칠 쓰는지 (웹사이트의 restock.ts와 같은 계산)
-function getCycleDays(product: Product, sorted: Purchase[]) {
-  if (sorted.length < 2) return product.expected_days
-
-  const gaps: number[] = []
-  for (let i = 1; i < sorted.length; i++) {
-    const gap = toDay(sorted[i].purchased_at) - toDay(sorted[i - 1].purchased_at)
-    if (gap > 0) gaps.push(gap / sorted[i - 1].quantity)
-  }
-  if (gaps.length === 0) return product.expected_days
-
-  const recent = gaps.slice(-3)
-  return Math.max(1, Math.round(recent.reduce((s, v) => s + v, 0) / recent.length))
+// 같은 날 산 기록은 개수를 더해 하나로 합친다 (웹사이트의 restock.ts와 같음)
+function mergeByDate(purchases: Purchase[]) {
+  const byDate = new Map<string, number>()
+  for (const p of purchases) byDate.set(p.purchased_at, (byDate.get(p.purchased_at) ?? 0) + p.quantity)
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([purchased_at, quantity]) => ({ purchased_at, quantity }))
 }
 
+// 다 쓰는 날과 알림 날짜 (웹사이트의 restock.ts와 같은 계산: 재고를 쌓는 방식)
+// 1개는 입력한 사용 기간(expected_days)만큼 쓴다. 아직 남아 있을 때 더 사면 남은 기간 뒤에 이어 붙이고,
+// 다 쓴 뒤에 사면 그날부터 새로 센다.
 function getSchedule(product: Product) {
-  const sorted = [...product.purchases].sort((a, b) =>
-    a.purchased_at.localeCompare(b.purchased_at)
-  )
-  const last = sorted[sorted.length - 1]
+  const merged = mergeByDate(product.purchases)
+  const last = merged[merged.length - 1]
   if (!last) return null
 
-  const nextDay = toDay(last.purchased_at) + getCycleDays(product, sorted) * last.quantity
-  let remindDay = nextDay - product.remind_before_days
+  const cycleDays = Math.max(1, product.expected_days)
+  let runOutDay = -Infinity
+  for (const p of merged) {
+    runOutDay = Math.max(runOutDay, toDay(p.purchased_at)) + cycleDays * p.quantity
+  }
+
+  const lastDay = toDay(last.purchased_at)
+  const nextDay = runOutDay
+  // 마지막으로 산 날부터 남은 기간의 절반이 지나기 전에는 알리지 않음 (웹사이트와 같음)
+  let remindDay = Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
   if (product.snoozed_until) {
     remindDay = Math.max(remindDay, toDay(product.snoozed_until))
   }
@@ -113,10 +116,10 @@ const CATEGORY_EMOJI: Record<string, string> = {
 
 type MailItem = { product: Product; nextDate: string; daysLeft: number }
 
-// '2026-11-11' → '11월 11일'
+// '2026-11-11' → '11월 11일'. 올해(한국 시간)가 아니면 연도도 붙인다 (웹사이트 dday.ts와 같음)
 function formatMonthDay(date: string) {
-  const [, m, d] = date.split('-').map(Number)
-  return `${m}월 ${d}일`
+  const [y, m, d] = date.split('-').map(Number)
+  return y === Number(todayKST().slice(0, 4)) ? `${m}월 ${d}일` : `${y}년 ${m}월 ${d}일`
 }
 
 // 대시보드와 같은 글자

@@ -17,6 +17,7 @@ import { removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
 import { registerProducts } from '@/utils/registerProducts'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
+import { formatMonthDay } from '@/utils/dday'
 import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 import PurchaseImport from '@/components/PurchaseImport'
 import PriceInput from '@/components/PriceInput'
@@ -44,11 +45,6 @@ type Candidate = {
   sourceImage: string | null // 사진에서 이 물건을 읽은 줄의 원본 조각 (브라우저 메모리에만, 저장 안 함)
 }
 
-// '2026-12-03' → '12월 3일'
-function formatMonthDay(dateStr: string) {
-  const [, m, d] = dateStr.split('-').map(Number)
-  return `${m}월 ${d}일`
-}
 
 export default function NewProductPage() {
   const router = useRouter()
@@ -539,7 +535,7 @@ export default function NewProductPage() {
               />
               <span>일</span>
             </div>
-            <span className="text-sm text-ink/50">다시 살 때마다 실제 간격으로 맞춰져요.</span>
+            <span className="text-sm text-ink/50">산 개수만큼 이 기간이 쌓여요. 나중에 물건 정보에서 바꿀 수 있어요.</span>
           </div>
 
           <label className="flex flex-col gap-2">

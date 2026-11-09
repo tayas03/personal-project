@@ -15,6 +15,7 @@ import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import ProductThumb from '@/components/ProductThumb'
 import PriceInput from '@/components/PriceInput'
+import PriceHint from '@/components/PriceHint'
 import { ProductCardSkeleton } from '@/components/LoadingSkeleton'
 
 // 장보기 목록
@@ -73,7 +74,7 @@ export default function ShoppingPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price, created_at)'
       )
     if (error) {
       setErrorMessage(`물건 목록을 불러오지 못했어요: ${error.message}`)
@@ -411,6 +412,7 @@ function ShoppingItem({
               ariaLabel={`${product.name} 낸 돈(원)`}
               className="w-44"
             />
+            <PriceHint purchases={product.purchases} priceText={entry.priceText} quantity={entry.quantity} />
           </div>
         </div>
       )}

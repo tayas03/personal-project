@@ -79,7 +79,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price)'
+        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price, created_at)'
       )
 
     if (error) {
@@ -458,6 +458,7 @@ export default function DashboardPage() {
       {boughtTarget && (
         <BoughtDialog
           productName={boughtTarget.name}
+          purchases={boughtTarget.purchases}
           busy={busyId === boughtTarget.id}
           onSubmit={recordBought}
           onClose={() => {
@@ -679,10 +680,7 @@ function ProductCard({
             {formatMonthDay(schedule.nextPurchaseDate)}쯤 다시 사기
           </span>
         </div>
-        <p className="mt-1 text-sm text-ink/50">
-          1개를 약 {schedule.cycleDays}일 동안 써요{' '}
-          {schedule.cycleLearned ? '(구매 기록 기준)' : '(처음 입력한 값 기준)'}
-        </p>
+        <p className="mt-1 text-sm text-ink/50">1개를 약 {schedule.cycleDays}일 동안 써요</p>
       </div>
 
       {/* 넓은 화면 2열에서 카드 높이가 달라도 버튼 줄이 아래에 맞춰지도록 mt-auto */}

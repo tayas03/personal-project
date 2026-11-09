@@ -5,10 +5,10 @@ import type { getSchedule } from '@/utils/restock'
 
 export type Schedule = NonNullable<ReturnType<typeof getSchedule>>
 
-// '2026-12-03' → '12월 3일'
+// '2026-12-03' → '12월 3일'. 올해가 아니면 연도도 붙인다 ('2027년 5월 2일')
 export function formatMonthDay(dateStr: string) {
-  const [, m, d] = dateStr.split('-').map(Number)
-  return `${m}월 ${d}일`
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return y === new Date().getFullYear() ? `${m}월 ${d}일` : `${y}년 ${m}월 ${d}일`
 }
 
 export function dDayText(daysLeft: number) {

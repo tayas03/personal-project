@@ -4,16 +4,20 @@ import { useEffect, useState } from 'react'
 import { parsePrice, priceProblem } from '@/utils/money'
 import FieldLabel from '@/components/FieldLabel'
 import PriceInput from '@/components/PriceInput'
+import PriceHint from '@/components/PriceHint'
+import type { Purchase } from '@/utils/restock'
 
 // [샀어요]를 누르면 나오는 작은 입력 창: 몇 개 샀는지, 낸 돈(선택)
 // 휴대폰은 화면 아래에서 올라오는 모양, 넓은 화면은 가운데. 바깥을 누르거나 Esc를 누르면 닫힌다.
 export default function BoughtDialog({
   productName,
+  purchases,
   busy,
   onSubmit,
   onClose,
 }: {
   productName: string
+  purchases: Purchase[] // 지난 구매 기록 (가격 비교용)
   busy: boolean
   onSubmit: (quantity: number, price: number | null) => void
   onClose: () => void
@@ -88,6 +92,7 @@ export default function BoughtDialog({
               setError('')
             }}
           />
+          <PriceHint purchases={purchases} priceText={priceText} quantity={quantity} />
         </div>
 
         {error && (

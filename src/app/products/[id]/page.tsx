@@ -17,8 +17,10 @@ import ProductThumb from '@/components/ProductThumb'
 import { getPhotoUrls, removeProductPhoto, uploadProductPhoto } from '@/utils/productPhoto'
 import { useObjectUrl } from '@/utils/useObjectUrl'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
+import { formatMonthDay } from '@/utils/dday'
 import { formatWon, parsePrice, priceProblem } from '@/utils/money'
 import PriceInput from '@/components/PriceInput'
+import { getPriceInfo } from '@/utils/priceStats'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -27,12 +29,9 @@ type PurchaseRow = {
   purchased_at: string
   quantity: number
   price: number | null // 낸 돈 전체(원), 없으면 null
+  created_at: string
 }
 
-function formatMonthDay(dateStr: string) {
-  const [, m, d] = dateStr.split('-').map(Number)
-  return `${m}월 ${d}일`
-}
 
 function formatFullDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -51,7 +50,8 @@ function purchaseProblem(date: string, quantity: number, price: number | null) {
 const priceToText = (price: number | null) => (price === null ? '' : price.toLocaleString('ko-KR'))
 
 const sortPurchases = (list: PurchaseRow[]) =>
-  [...list].sort((a, b) => b.purchased_at.localeCompare(a.purchased_at)) // 최근 것부터
+  // 최근 것부터. 같은 날이면 나중에 넣은 기록이 위
+  [...list].sort((a, b) => b.purchased_at.localeCompare(a.purchased_at) || b.created_at.localeCompare(a.created_at))
 
 export default function ProductDetailPage() {
   const router = useRouter()
@@ -105,7 +105,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity, price)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity, price, created_at)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -145,7 +145,7 @@ export default function ProductDetailPage() {
   const reloadPurchases = async () => {
     const { data, error } = await createClient()
       .from('purchases')
-      .select('id, purchased_at, quantity, price')
+      .select('id, purchased_at, quantity, price, created_at')
       .eq('product_id', productId)
     if (error) {
       setHistoryNote({ ok: false, text: `구매 기록을 불러오지 못했어요: ${error.message}` })
@@ -381,11 +381,7 @@ export default function ProductDetailPage() {
   const nextText = preview
     ? `${formatMonthDay(preview.nextPurchaseDate)}쯤 다시 살 때가 돼요`
     : null
-  const cycleText = preview
-    ? `1개를 약 ${preview.cycleDays}일 동안 써요 ${
-        preview.cycleLearned ? '(구매 기록 기준)' : '(처음 입력한 값 기준)'
-      }`
-    : null
+  const cycleText = preview ? `1개를 약 ${preview.cycleDays}일 동안 써요` : null
 
   return (
     <div className="min-h-screen pb-32">
@@ -497,7 +493,7 @@ export default function ProductDetailPage() {
         {/* 사용 기간과 알림: 넓은 화면은 2열 */}
         <section className={`${cardClass} grid gap-5 md:grid-cols-2 md:gap-x-8`}>
           <div className="flex flex-col gap-2">
-            <FieldLabel label="1개를 보통 며칠 쓰나요?" hint="처음 입력한 값" />
+            <FieldLabel label="1개를 보통 며칠 쓰나요?" hint="대략이면 충분해요" />
             <div className="flex flex-wrap gap-2">
               {DAY_PRESETS.map((d) => (
                 <button
@@ -523,7 +519,7 @@ export default function ProductDetailPage() {
               <span>일</span>
             </div>
             <span className="text-sm text-ink/50">
-              구매 기록이 2개 이상이면 이 값 대신 실제 구매 간격으로 계산해요.
+              산 개수만큼 이 기간이 쌓여요. 다 쓰기 전에 더 사면 남은 기간 뒤에 이어 붙여요.
             </span>
           </div>
 
@@ -571,6 +567,24 @@ export default function ProductDetailPage() {
               </button>
             )}
           </div>
+
+          {/* 1개 가격 요약 (가격을 넣은 기록이 있을 때) */}
+          {(() => {
+            const info = getPriceInfo(purchases)
+            if (!info) return null
+            return (
+              <p className="rounded-lg bg-mist px-4 py-3 text-sm">
+                <span className="font-semibold">1개 가격</span>
+                {' · '}지난번 <b>{formatWon(info.lastUnit)}</b>
+                {info.count > 1 && (
+                  <>
+                    {' · '}가장 쌀 때 <b>{formatWon(info.lowestUnit)}</b>
+                    {' · '}평균 <b>{formatWon(info.averageUnit)}</b>
+                  </>
+                )}
+              </p>
+            )
+          })()}
 
           {adding && (
             <PurchaseEditor
