@@ -17,6 +17,7 @@ export type ProductWithPurchases = {
   expected_days: number
   remind_before_days: number
   snoozed_until: string | null
+  ran_out_at?: string | null // [다 썼어요]를 누른 날. 다시 사면 비운다
   purchases: Purchase[]
 }
 
@@ -60,22 +61,34 @@ export function getSchedule(product: ProductWithPurchases, today = getTodayStrin
   if (!last) return null
 
   const cycleDays = Math.max(1, product.expected_days)
+  const ranOutDay = product.ran_out_at ? toDayNumber(product.ran_out_at) : null
+  let ranOutPassed = false // [다 썼어요] 뒤에 산 기록을 이미 지났는지
   let runOutDay = -Infinity // 지금 가진 재고를 다 쓰는 날
   let stockStartDay = 0 // 지금 재고를 쓰기 시작한 날 (게이지 계산용)
   for (const p of merged) {
     const day = toDayNumber(p.purchased_at)
+    // [다 썼어요]를 누른 날 뒤에 산 기록이면, 그 전 재고는 그날 다 쓴 것으로 본다
+    if (ranOutDay !== null && !ranOutPassed && day > ranOutDay) {
+      runOutDay = ranOutDay
+      ranOutPassed = true
+    }
     if (day >= runOutDay) stockStartDay = day // 다 쓴 뒤에 샀으면 그날부터 새로
     runOutDay = Math.max(runOutDay, day) + cycleDays * p.quantity
   }
 
   const lastDay = toDayNumber(last.purchased_at)
+  // 마지막으로 산 뒤에 [다 썼어요]를 눌렀으면 지금 재고는 그날 떨어진 것
+  const ranOut = ranOutDay !== null && ranOutDay >= lastDay
+  if (ranOut) runOutDay = ranOutDay
   const nextDay = runOutDay
 
   // 알림 날짜 = 다 쓰는 날 - 며칠 전 알림
   // 단, 마지막으로 산 날부터 남은 기간의 절반이 지나기 전에는 알리지 않음
   // (사용 기간이 알림 시점보다 짧으면 사자마자 '곧 사야 해요'가 되는 문제 방지)
   // [아직 남았어요]로 미룬 날짜가 더 늦으면 그 날짜까지 미룸
-  let remindDay = Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
+  let remindDay = ranOut
+    ? nextDay // 다 썼으면 바로 '곧 사야 해요'
+    : Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
   if (product.snoozed_until) {
     remindDay = Math.max(remindDay, toDayNumber(product.snoozed_until))
   }
@@ -90,6 +103,7 @@ export function getSchedule(product: ProductWithPurchases, today = getTodayStrin
     remindDate: fromDayNumber(remindDay),
     daysLeft: nextDay - todayDay,
     isDue: todayDay >= remindDay,
+    ranOut, // [다 썼어요]로 다 떨어졌다고 기록한 상태
   }
 }
 

@@ -44,7 +44,7 @@
 | `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`). 넓은 화면은 가운데 정렬 + 특징 3열 |
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
-| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]. 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외). 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
+| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]·작은 [다 썼어요]/[다 쓴 기록 취소](`ran_out_at`). 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외). 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
 | `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + [+ 담기]로 담은 물건 체크리스트, 체크하면 개수·낸 돈 칸, [체크한 N개 샀어요]로 `register_products`(`product_id`) 한 번에 기록, [📋 목록 복사]. 살 물건은 구매처(`storeName`)별로 묶어 보여주고, 14일 안에 다 쓸 물건은 "같이 사 두면 좋은 물건"으로 따로 보여줌. 체크·담은 물건은 `localStorage` `refillme-shopping-사용자ID`에만(브라우저 저장 실패해도 동작). 휴대폰은 대시보드 카드(넓은 화면은 같이 사면 좋은 물건이 있을 때만 카드), 넓은 화면은 `TopNav` [장보기] 탭 |
 | `src/utils/bundle.ts` | 같이 사면 좋은 물건: `BUNDLE_DAYS`(14), `isBundleCandidate`(곧 사야 해요는 아니고 14일 안에 다 씀), `storeName`(구매처 주소 → 쿠팡·네이버·올리브영 등, 모르면 주소 이름) |
 | `src/utils/dday.ts` | `dDayText`·`remainingText`·`formatMonthDay`·`levelColor`·`badgeStyle`·`Schedule` (대시보드·장보기 공용, 알림 메일에도 같은 글자) |
@@ -98,7 +98,7 @@
 
 테이블:
 
-- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `last_notified_at`, `created_at`
+- **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `ran_out_at`([다 썼어요]를 누른 날, 다시 사면 null, 2026-11-09 추가), `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `price`(그 구매에서 낸 돈 전체(원), null 가능, 0~1억 check, 2026-11-07 추가), `created_at`. 가격은 다음 구매일 계산에 쓰지 않는다
 - **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
@@ -107,7 +107,7 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
-- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
+- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
@@ -133,8 +133,9 @@
 - 계산 전에 같은 날 산 기록은 개수를 더해 하나로 합친다(`mergeByDate`).
 - 재고를 쌓는 방식(2026-11-09): 1개는 입력한 `expected_days`만큼 쓴다. 산 날짜 순으로 `다 쓰는 날 = max(지금까지 다 쓰는 날, 산 날) + expected_days × 개수`. 구매 간격으로 사용 기간을 배우지 않는다(미리 사 두면 사용 기간이 엉뚱하게 짧아지는 문제가 있었음). 사용자 취지: 정확한 날짜가 아니라 "대략 이쯤 살 때"를 알려주는 것.
 - 알림 날짜 = max(다 쓰는 날 − `remind_before_days`, 마지막으로 산 날 + ceil((다 쓰는 날 − 마지막으로 산 날) ÷ 2)). 사자마자 "곧 사야 해요"가 되는 문제 방지. `snoozed_until`이 더 늦으면 그 날짜.
+- [다 썼어요](`ran_out_at`): 마지막으로 산 날 이후에 눌렀으면 다 쓰는 날 = 알림 날짜 = 그날(바로 "곧 사야 해요", 배지 "다 씀"). 그 뒤에 산 기록이 있으면 그 전 재고는 그날 끝난 것으로 보고 새로 센다. [샀어요]·장보기·`register_products`는 `ran_out_at`을 비운다. 카드의 작은 [다 썼어요]/[다 쓴 기록 취소] 버튼. 다 쓴 물건에는 [아직 남았어요]를 숨긴다.
 - 게이지 기준(`totalDays`) = 다 쓰는 날 − 지금 재고를 쓰기 시작한 날. 날짜 표시는 올해가 아니면 연도를 붙인다(`formatMonthDay`).
-- [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 입력 창에서 개수·낸 돈(선택)을 받아 오늘 날짜로 구매 기록 추가, `snoozed_until`을 null로.
+- [아직 남았어요]: `snoozed_until`을 오늘 + 3일로. [샀어요]: 입력 창에서 개수·낸 돈(선택)을 받아 오늘 날짜로 구매 기록 추가, `snoozed_until`·`ran_out_at`을 null로.
 - 이 규칙은 `restock.ts`와 알림 함수에 똑같이 들어 있다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
 
 ## 로그인 설정

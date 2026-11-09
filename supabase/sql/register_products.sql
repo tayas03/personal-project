@@ -7,7 +7,7 @@
 --      → products에 물건을 만들고 purchases에 첫 구매 기록을 넣는다.
 --   2) 기존 물건에 구매 기록 추가: product_id, quantity, purchased_at (선택: price)
 --   price는 그 구매에서 낸 돈 전체(원). 없거나 null이면 가격 없이 저장한다.
---      → purchases에 기록을 넣고, [샀어요]처럼 snoozed_until을 비운다.
+--      → purchases에 기록을 넣고, [샀어요]처럼 snoozed_until과 ran_out_at(다 쓴 날)을 비운다.
 --
 -- 돌려주는 값: 저장한 물건 id 목록
 --
@@ -18,6 +18,10 @@
 
 alter table public.purchases
   add column if not exists price integer check (price is null or (price >= 0 and price <= 100000000));
+
+-- 2026-11-09: 물건에 [다 썼어요]를 누른 날(ran_out_at) 추가. 다시 사면 비운다.
+alter table public.products
+  add column if not exists ran_out_at date;
 
 create or replace function public.register_products(items jsonb)
 returns setof uuid
@@ -72,7 +76,7 @@ begin
       );
 
       update public.products
-      set snoozed_until = null
+      set snoozed_until = null, ran_out_at = null
       where id = (item->>'product_id')::uuid
       returning id into new_id;
 

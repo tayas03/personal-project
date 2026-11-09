@@ -117,6 +117,7 @@ flowchart LR
 | products | `purchase_url` | 구매처 링크 |
 | products | `expected_days` | 처음 등록할 때 입력한 1개 사용 기간(일) |
 | products | `remind_before_days` | 다음 구매일 며칠 전에 알릴지, 기본 7일 |
+| products | `ran_out_at` | [다 썼어요]를 누른 날 (다시 사면 비움) |
 | products | `snoozed_until` | [아직 남았어요]로 미룬 날짜 |
 | products | `last_notified_at` | 마지막으로 알림 메일을 보낸 날짜 |
 | products | `created_at` | 만든 시각 |
@@ -213,6 +214,12 @@ flowchart LR
 ```
 
 - 처음에는 구매 간격 ÷ 개수로 사용 기간을 배웠지만, 다 쓰기 전에 미리 사 두면 사용 기간이 엉뚱하게 짧아져서(예: 45일 쓰는 앰플이 "3일"로 계산됨) 2026-11-09에 바꿨다.
+
+**[다 썼어요] (`products.ran_out_at`)**
+
+- 마지막으로 산 날 이후(같은 날 포함)에 [다 썼어요]를 눌렀으면 지금 재고는 그날 떨어진 것으로 본다: 다 쓰는 날 = 알림 날짜 = 누른 날. 바로 "곧 사야 해요"가 되고 배지는 "다 씀".
+- 누른 날 뒤에 산 기록이 있으면 그 전 재고는 누른 날 끝난 것으로 보고, 산 날부터 새로 센다.
+- [샀어요], 장보기 목록, `register_products`(기존 물건 기록 추가)는 `snoozed_until`과 함께 `ran_out_at`을 비운다. 카드의 [다 쓴 기록 취소]도 비운다.
 
 **알림 날짜**
 

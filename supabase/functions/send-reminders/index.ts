@@ -12,6 +12,7 @@ type Product = {
   expected_days: number
   remind_before_days: number
   snoozed_until: string | null
+  ran_out_at: string | null // [다 썼어요]를 누른 날
   last_notified_at: string | null
   purchases: Purchase[]
 }
@@ -68,19 +69,31 @@ function getSchedule(product: Product) {
   if (!last) return null
 
   const cycleDays = Math.max(1, product.expected_days)
+  const ranOutDay = product.ran_out_at ? toDay(product.ran_out_at) : null
+  let ranOutPassed = false
   let runOutDay = -Infinity
   for (const p of merged) {
-    runOutDay = Math.max(runOutDay, toDay(p.purchased_at)) + cycleDays * p.quantity
+    const day = toDay(p.purchased_at)
+    // [다 썼어요]를 누른 날 뒤에 산 기록이면 그 전 재고는 그날 다 쓴 것 (웹사이트와 같음)
+    if (ranOutDay !== null && !ranOutPassed && day > ranOutDay) {
+      runOutDay = ranOutDay
+      ranOutPassed = true
+    }
+    runOutDay = Math.max(runOutDay, day) + cycleDays * p.quantity
   }
 
   const lastDay = toDay(last.purchased_at)
+  const ranOut = ranOutDay !== null && ranOutDay >= lastDay
+  if (ranOut) runOutDay = ranOutDay
   const nextDay = runOutDay
-  // 마지막으로 산 날부터 남은 기간의 절반이 지나기 전에는 알리지 않음 (웹사이트와 같음)
-  let remindDay = Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
+  // 다 썼으면 바로, 아니면 마지막으로 산 날부터 남은 기간의 절반이 지나기 전에는 알리지 않음 (웹사이트와 같음)
+  let remindDay = ranOut
+    ? nextDay
+    : Math.max(nextDay - product.remind_before_days, lastDay + Math.ceil((nextDay - lastDay) / 2))
   if (product.snoozed_until) {
     remindDay = Math.max(remindDay, toDay(product.snoozed_until))
   }
-  return { nextDay, remindDay }
+  return { nextDay, remindDay, ranOut }
 }
 
 function escapeHtml(text: string) {
@@ -114,7 +127,7 @@ const CATEGORY_EMOJI: Record<string, string> = {
   기타: '📦',
 }
 
-type MailItem = { product: Product; nextDate: string; daysLeft: number }
+type MailItem = { product: Product; nextDate: string; daysLeft: number; ranOut: boolean }
 
 // '2026-11-11' → '11월 11일'. 올해(한국 시간)가 아니면 연도도 붙인다 (웹사이트 dday.ts와 같음)
 function formatMonthDay(date: string) {
@@ -155,8 +168,8 @@ function buildEmail(items: MailItem[], appUrl: string, hour: number) {
   const footerText = `[샀어요]나 [아직 남았어요]를 누르기 전까지 매일 ${hourLabel(hour)}에 알려드려요.`
 
   const cards = list
-    .map(({ product, nextDate, daysLeft }) => {
-      const over = daysLeft <= 0
+    .map(({ product, nextDate, daysLeft, ranOut }) => {
+      const over = daysLeft <= 0 || ranOut
       const accent = over ? COLOR.out : COLOR.soon
       const icon = escapeHtml(product.icon ?? CATEGORY_EMOJI[product.category] ?? '📦')
       const buttons =
@@ -173,12 +186,12 @@ function buildEmail(items: MailItem[], appUrl: string, hour: number) {
                   <div style="font-size:13px;color:${COLOR.gray};">${escapeHtml(product.category)}</div>
                 </td>
                 <td align="right" style="white-space:nowrap;vertical-align:top;">
-                  <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${accent};color:${over ? '#ffffff' : COLOR.ink};font-size:13px;font-weight:700;">${dDayText(daysLeft)}</span>
+                  <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${accent};color:${over ? '#ffffff' : COLOR.ink};font-size:13px;font-weight:700;">${ranOut ? '다 씀' : dDayText(daysLeft)}</span>
                 </td>
               </tr></table>
               <p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:${COLOR.ink};">
-                <strong>${remainingText(daysLeft)}</strong>
-                <span style="color:${COLOR.gray};"> · ${formatMonthDay(nextDate)}쯤 다시 사기</span>
+                <strong>${ranOut ? '다 썼다고 기록했어요' : remainingText(daysLeft)}</strong>
+                <span style="color:${COLOR.gray};"> · ${ranOut ? '지금 사야 해요' : `${formatMonthDay(nextDate)}쯤 다시 사기`}</span>
               </p>
               <div style="margin-top:12px;">${buttons}</div>
             </td></tr>
@@ -196,7 +209,7 @@ function buildEmail(items: MailItem[], appUrl: string, hour: number) {
   <title>${escapeHtml(subject)}</title>
 </head>
 <body style="margin:0;padding:0;background:${COLOR.mist};">
-  <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(list.map((i) => i.product.name).join(', '))} · ${remainingText(list[0].daysLeft)}</div>
+  <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(list.map((i) => i.product.name).join(', '))} · ${list[0].ranOut ? '다 썼다고 기록했어요' : remainingText(list[0].daysLeft)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.mist};">
     <tr><td align="center" style="padding:24px 12px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:${FONT};word-break:keep-all;">
@@ -222,9 +235,12 @@ function buildEmail(items: MailItem[], appUrl: string, hour: number) {
   const text = [
     `곧 다시 살 물건이 ${list.length}개 있어요.`,
     '',
-    ...list.map(({ product, nextDate, daysLeft }) => {
+    ...list.map(({ product, nextDate, daysLeft, ranOut }) => {
       const link = isWebUrl(product.purchase_url) ? `\n  구매처: ${product.purchase_url}` : ''
-      return `- ${product.name} (${dDayText(daysLeft)}): ${remainingText(daysLeft)} · ${formatMonthDay(nextDate)}쯤 다시 사기${link}`
+      const status = ranOut
+        ? '다 썼다고 기록했어요 · 지금 사야 해요'
+        : `${remainingText(daysLeft)} · ${formatMonthDay(nextDate)}쯤 다시 사기`
+      return `- ${product.name} (${ranOut ? '다 씀' : dDayText(daysLeft)}): ${status}${link}`
     }),
     '',
     `RefillMe에서 모두 보기: ${appUrl}/dashboard`,
@@ -258,7 +274,7 @@ Deno.serve(async (req) => {
   const { data: products, error } = await supabase
     .from('products')
     .select(
-      'id, user_id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, last_notified_at, purchases(purchased_at, quantity)'
+      'id, user_id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, last_notified_at, purchases(purchased_at, quantity)'
     )
     .eq('is_sample', false) // 대시보드에서 넣은 예시 물건은 알리지 않음
 
@@ -302,6 +318,7 @@ Deno.serve(async (req) => {
       product,
       nextDate: fromDay(schedule.nextDay),
       daysLeft: schedule.nextDay - todayDay,
+      ranOut: schedule.ranOut,
     })
     byUser.set(product.user_id, items)
   }

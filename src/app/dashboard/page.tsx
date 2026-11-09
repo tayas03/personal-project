@@ -80,7 +80,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price, created_at)'
+        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(purchased_at, quantity, price, created_at)'
       )
 
     if (error) {
@@ -150,7 +150,7 @@ export default function DashboardPage() {
       return
     }
 
-    await supabase.from('products').update({ snoozed_until: null }).eq('id', product.id)
+    await supabase.from('products').update({ snoozed_until: null, ran_out_at: null }).eq('id', product.id)
     await loadProducts()
     setBusyId(null)
     setBoughtTarget(null)
@@ -169,6 +169,21 @@ export default function DashboardPage() {
 
     if (error) {
       setErrorMessage(`알림을 미루지 못했어요: ${error.message}`)
+    }
+    await loadProducts()
+    setBusyId(null)
+  }
+
+  // [다 썼어요]: 계산상 남았어도 바로 '곧 사야 해요'로 / [다 쓴 기록 취소]: 되돌림
+  const handleRanOut = async (product: ProductWithPurchases, ranOut: boolean) => {
+    setBusyId(product.id)
+    setErrorMessage('')
+    const { error } = await createClient()
+      .from('products')
+      .update({ ran_out_at: ranOut ? getTodayString() : null, snoozed_until: null })
+      .eq('id', product.id)
+    if (error) {
+      setErrorMessage(`다 쓴 기록을 저장하지 못했어요: ${error.message}`)
     }
     await loadProducts()
     setBusyId(null)
@@ -244,6 +259,7 @@ export default function DashboardPage() {
           busy={busyId === row.product.id}
           onBought={handleBought}
           onSnooze={handleSnooze}
+          onRanOut={handleRanOut}
         />
       ))}
     </div>
@@ -629,11 +645,13 @@ function ProductCard({
   busy,
   onBought,
   onSnooze,
+  onRanOut,
 }: {
   row: ProductRow
   busy: boolean
   onBought: (product: ProductWithPurchases) => void
   onSnooze: (product: ProductWithPurchases) => void
+  onRanOut: (product: ProductWithPurchases, ranOut: boolean) => void
 }) {
   const { product, schedule, photoUrl } = row
 
@@ -672,7 +690,7 @@ function ProductCard({
         <span
           className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${badgeStyle(schedule)}`}
         >
-          {dDayText(schedule.daysLeft)}
+          {schedule.ranOut ? '다 씀' : dDayText(schedule.daysLeft)}
         </span>
       </div>
 
@@ -685,9 +703,11 @@ function ProductCard({
           />
         </div>
         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-sm">
-          <span className="font-medium">{remainingText(schedule.daysLeft)}</span>
+          <span className="font-medium">
+            {schedule.ranOut ? '다 썼다고 기록했어요' : remainingText(schedule.daysLeft)}
+          </span>
           <span className="shrink-0 text-ink/60">
-            {formatMonthDay(schedule.nextPurchaseDate)}쯤 다시 사기
+            {schedule.ranOut ? '지금 사야 해요' : `${formatMonthDay(schedule.nextPurchaseDate)}쯤 다시 사기`}
           </span>
         </div>
         <p className="mt-1 text-sm text-ink/50">1개를 약 {schedule.cycleDays}일 동안 써요</p>
@@ -702,7 +722,7 @@ function ProductCard({
         >
           샀어요
         </button>
-        {schedule.isDue && (
+        {schedule.isDue && !schedule.ranOut && (
           <button
             onClick={() => onSnooze(product)}
             disabled={busy}
@@ -721,6 +741,14 @@ function ProductCard({
             🛒 구매처 열기
           </a>
         )}
+        {/* 작은 글자 버튼: 예상보다 일찍 다 썼을 때 / 잘못 눌렀을 때 되돌리기 */}
+        <button
+          onClick={() => onRanOut(product, !schedule.ranOut)}
+          disabled={busy}
+          className="ml-auto self-center rounded-full px-3 py-2 text-sm text-ink/50 hover:bg-mist hover:text-ink disabled:opacity-50"
+        >
+          {schedule.ranOut ? '다 쓴 기록 취소' : '다 썼어요'}
+        </button>
       </div>
     </article>
   )

@@ -75,6 +75,7 @@ export default function ProductDetailPage() {
   const [expectedDays, setExpectedDays] = useState(30)
   const [remindBeforeDays, setRemindBeforeDays] = useState(7)
   const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null)
+  const [ranOutAt, setRanOutAt] = useState<string | null>(null) // [다 썼어요]를 누른 날
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
 
   // 구매 기록 고치기·추가하기 (누르면 바로 저장, 아래 [변경 내용 저장]과 따로)
@@ -105,7 +106,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(id, purchased_at, quantity, price, created_at)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(id, purchased_at, quantity, price, created_at)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -136,6 +137,7 @@ export default function ProductDetailPage() {
     setExpectedDays(data.expected_days)
     setRemindBeforeDays(data.remind_before_days)
     setSnoozedUntil(data.snoozed_until)
+    setRanOutAt(data.ran_out_at)
 
     setPurchases(sortPurchases(data.purchases as PurchaseRow[]))
     setLoading(false)
@@ -373,13 +375,16 @@ export default function ProductDetailPage() {
     expected_days: expectedDays,
     remind_before_days: remindBeforeDays,
     snoozed_until: snoozedUntil,
+    ran_out_at: ranOutAt,
     purchases,
   })
 
   const previewEmoji = icon ?? getProductEmoji(name, category)
   const previewTitle = name.trim() || '이름 없음'
   const nextText = preview
-    ? `${formatMonthDay(preview.nextPurchaseDate)}쯤 다시 살 때가 돼요`
+    ? preview.ranOut
+      ? '다 썼다고 기록했어요. 지금 사야 해요'
+      : `${formatMonthDay(preview.nextPurchaseDate)}쯤 다시 살 때가 돼요`
     : null
   const cycleText = preview ? `1개를 약 ${preview.cycleDays}일 동안 써요` : null
 

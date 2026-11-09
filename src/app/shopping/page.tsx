@@ -75,7 +75,7 @@ export default function ShoppingPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, purchases(purchased_at, quantity, price, created_at)'
+        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(purchased_at, quantity, price, created_at)'
       )
     if (error) {
       setErrorMessage(`물건 목록을 불러오지 못했어요: ${error.message}`)
@@ -423,7 +423,7 @@ function ShoppingItem({
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeStyle(schedule)}`}>
-          {dDayText(schedule.daysLeft)}
+          {schedule.ranOut ? '다 씀' : dDayText(schedule.daysLeft)}
         </span>
         {added && (
           <button
