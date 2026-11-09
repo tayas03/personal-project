@@ -74,6 +74,8 @@ flowchart LR
 | `src/utils/purchaseImport/` | 구매 내역 읽기·정리 (위의 "구매 내역으로 채우기" 참고) |
 | `src/components/BoughtDialog.tsx` | [샀어요] 입력 창 (개수, 낸 돈) |
 | `src/components/PriceInput.tsx` | 낸 돈 입력 칸 (`src/utils/money.ts`의 `parsePrice`·`formatWon`과 함께 씀) |
+| `public/sw.js` | 서비스 워커. 휴대폰 알림을 받아 보여주고, 누르면 앱으로 이동 |
+| `src/utils/push.ts`, `src/components/PushToggle.tsx` | 휴대폰 알림 켜기·끄기(브라우저 구독을 `push_subscriptions`에 저장), 계정 메뉴 스위치와 테스트 알림 |
 | `src/components/LoadingSkeleton.tsx` | 대시보드·물건 정보 화면을 불러오는 동안 보여주는 회색 자리 표시 (진짜 화면과 같은 배치) |
 | `src/components/PhotoAreaPicker.tsx` | 고른 사진 위를 끌어서 읽을 부분(네모)을 고른다. 고른 부분 밖은 어둡게 보인다. 너무 작은 네모(그냥 누른 것)는 고르지 않은 것으로 본다 |
 | `src/components/PurchaseImport.tsx` | 구매 내역으로 채우기 상자 |
@@ -125,6 +127,7 @@ flowchart LR
 | purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
 | purchases | `purchased_at`, `quantity`, `price` | 산 날짜, 산 개수, 낸 돈 전체(원, 선택, 0~1억) |
 | purchases | `created_at` | 만든 시각 |
+| push_subscriptions | `user_id`, `endpoint`, `p256dh`, `auth` | 휴대폰 알림을 켠 기기마다 한 줄 (알림 주소와 암호화 열쇠) |
 | user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
 | user_settings | `email_reminders`, `reminder_hour`, `updated_at` | 메일 알림 받기(기본 true), 받을 시간(한국 시간 0~23, 기본 9), 바꾼 시각 |
 
@@ -264,7 +267,8 @@ flowchart LR
 3. 관리자 권한 키로 모든 물건(예시 물건 `is_sample = true`는 빼고)과 구매 기록을 읽어, 웹사이트와 같은 규칙으로 알림 날짜를 계산한다. 오늘은 한국 시간 기준이다.
 4. 계정 메뉴에서 메일 알림을 끈 사용자(`user_settings.email_reminders = false`)의 물건은 빼고, 지금 시각(한국 시간)이 사용자가 고른 시간(`reminder_hour`, 없으면 9시)보다 이르면 이번에는 건너뛴다. 고른 시간이 지났으면 보내므로, 그 시간 실행이 실패해도 다음 정각에 보낸다. 설정을 읽지 못하면 모두 기본값(받기, 9시)으로 보고 응답의 `settingsError`에 남긴다. 알림 날짜가 지났고, 오늘 아직 보내지 않은(`last_notified_at`이 없거나 오늘보다 이전인) 물건만 고른다. 사용자가 [샀어요](다음 구매일이 뒤로 감)나 [아직 남았어요](3일 뒤로 미룸)를 누를 때까지 매일 보낸다.
 5. 사용자별로 물건을 모아 메일 한 통을 Resend로 보낸다. 받는 주소는 Supabase Auth에 있는 사용자 이메일이다.
-6. 보낸 물건의 `last_notified_at`을 오늘 날짜로 기록해, 같은 날 다시 실행돼도 두 번 보내지 않게 한다.
+6. 같은 사용자의 휴대폰 알림 주소(`push_subscriptions`)마다 `web-push`로 알림을 보낸다(VAPID 키가 Secrets에 있을 때). 404·410 응답이면 그 주소를 지운다. 메일 알림을 껐어도 휴대폰 알림을 켰으면 대상이다.
+7. 메일이나 휴대폰 알림 중 하나라도 갔으면 보낸 물건의 `last_notified_at`을 오늘 날짜로 기록해, 같은 날 다시 실행돼도 두 번 보내지 않게 한다.
 
 메일 제목은 `[RefillMe] 앰플, 곧 다시 살 때예요`(여러 개면 `앰플 외 N개, ...`, 가장 급한 물건 이름)이다. 본문(`buildEmail`)은 메일 프로그램에서도 보이도록 표(table)와 글자 안 스타일로 만든다: 청록 상자(RefillMe, "곧 다시 살 물건이 N개 있어요"), 급한 순서의 물건 카드(아이콘 또는 분류 아이콘, 이름, 분류, 대시보드와 같은 D-day 배지·남은 양 문구, 다음 구매일, [🛒 구매처 열기]·[자세히 보기]), [RefillMe에서 모두 보기], 매일 알림 안내. 색은 `globals.css` 토큰과 같은 값을 직접 적는다. 글자만 보는 메일 프로그램용 `text`도 함께 보낸다. 물건 이름·아이콘·링크는 HTML로 해석되지 않게 바꿔서 넣고, 구매처 링크는 http/https 주소일 때만 버튼으로 넣는다.
 

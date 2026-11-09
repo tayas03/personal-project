@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import webpush from 'npm:web-push@3.6.7'
 
 type Purchase = { purchased_at: string; quantity: number }
 
@@ -292,6 +293,24 @@ Deno.serve(async (req) => {
   const mailOff = new Set([...settings.values()].filter((r) => !r.email_reminders).map((r) => r.user_id))
   const reminderHour = (userId: string) => settings.get(userId)?.reminder_hour ?? DEFAULT_REMINDER_HOUR
 
+  // 휴대폰 알림 주소 (기기마다 한 줄). 알림 열쇠(VAPID)가 설정돼 있을 때만 보낸다
+  const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY')
+  const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY')
+  const pushReady = !!(vapidPublic && vapidPrivate)
+  if (pushReady) {
+    webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'mailto:refillme@example.com', vapidPublic!, vapidPrivate!)
+  }
+  type SubRow = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }
+  const { data: subRows, error: subsError } = pushReady
+    ? await supabase.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth')
+    : { data: [], error: null }
+  const subsByUser = new Map<string, SubRow[]>()
+  for (const sub of (subRows ?? []) as SubRow[]) {
+    subsByUser.set(sub.user_id, [...(subsByUser.get(sub.user_id) ?? []), sub])
+  }
+  const wantsEmail = (userId: string) => !mailOff.has(userId)
+  const hasPush = (userId: string) => (subsByUser.get(userId)?.length ?? 0) > 0
+
   // Cron이 매시 정각에 부른다. 고른 시간이 지났고 오늘 아직 안 보낸 사람에게 보낸다.
   // (어떤 시간에 실행이 실패해도 다음 정각에 보냄, 오늘 보냈는지는 last_notified_at으로 확인)
   const nowHour = hourKST()
@@ -300,7 +319,7 @@ Deno.serve(async (req) => {
   const byUser = new Map<string, MailItem[]>()
 
   for (const product of (products ?? []) as Product[]) {
-    if (mailOff.has(product.user_id)) continue
+    if (!wantsEmail(product.user_id) && !hasPush(product.user_id)) continue // 메일도 휴대폰 알림도 안 받음
     if (nowHour < reminderHour(product.user_id)) continue // 아직 고른 시간이 아님
 
     const schedule = getSchedule(product)
@@ -326,42 +345,71 @@ Deno.serve(async (req) => {
   const results: unknown[] = []
 
   for (const [userId, items] of byUser) {
-    const { data: userData, error: userError } = await supabase.auth.admin.getUserById(userId)
-    const email = userData?.user?.email
-    if (userError || !email) {
-      results.push({ userId, sent: false, reason: '이메일을 찾지 못함' })
-      continue
-    }
-
     const { subject, html, text } = buildEmail(items, appUrl, reminderHour(userId))
+    const result: Record<string, unknown> = { userId }
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: 'RefillMe <onboarding@resend.dev>',
-        to: [email],
-        subject,
-        html,
-        text,
-      }),
-    })
-
-    if (!res.ok) {
-      results.push({ email, sent: false, reason: await res.text() })
-      continue
+    // 1) 메일 (메일 알림을 끄지 않았을 때)
+    let emailSent = false
+    if (wantsEmail(userId)) {
+      const { data: userData, error: userError } = await supabase.auth.admin.getUserById(userId)
+      const email = userData?.user?.email
+      if (userError || !email) {
+        result.email = '이메일을 찾지 못함'
+      } else {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: 'RefillMe <onboarding@resend.dev>',
+            to: [email],
+            subject,
+            html,
+            text,
+          }),
+        })
+        emailSent = res.ok
+        result.email = res.ok ? 'sent' : await res.text()
+      }
     }
 
-    // 보낸 날짜 기록
-    await supabase
-      .from('products')
-      .update({ last_notified_at: today })
-      .in('id', items.map((i) => i.product.id))
+    // 2) 휴대폰 알림 (켜 둔 기기마다)
+    let pushSent = 0
+    const pushErrors: string[] = []
+    const payload = JSON.stringify({
+      title: 'RefillMe',
+      body: subject.replace('[RefillMe] ', ''),
+      url: `${appUrl}/dashboard`,
+      tag: 'refillme-reminder',
+    })
+    for (const sub of subsByUser.get(userId) ?? []) {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload)
+        pushSent++
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode
+        // 404·410: 앱을 지웠거나 알림을 끈 기기 → 주소 정리
+        if (status === 404 || status === 410) {
+          await supabase.from('push_subscriptions').delete().eq('id', sub.id)
+          pushErrors.push(`${status} 주소 정리함`)
+        } else {
+          pushErrors.push(`${status ?? ''} ${e instanceof Error ? e.message : String(e)}`.trim())
+        }
+      }
+    }
+    result.push = pushSent
+    if (pushErrors.length > 0) result.pushErrors = pushErrors
 
-    results.push({ email, sent: true, count: items.length })
+    // 메일이나 휴대폰 알림 중 하나라도 갔으면 오늘 보냄으로 기록
+    if (emailSent || pushSent > 0) {
+      await supabase
+        .from('products')
+        .update({ last_notified_at: today })
+        .in('id', items.map((i) => i.product.id))
+    }
+    results.push(result)
   }
 
   return Response.json({
@@ -369,7 +417,10 @@ Deno.serve(async (req) => {
     hour: nowHour,
     users: byUser.size,
     mailOff: mailOff.size,
+    pushReady,
+    pushDevices: subRows?.length ?? 0,
     settingsError: settingsError?.message ?? null,
+    subsError: subsError?.message ?? null,
     results,
   })
 })

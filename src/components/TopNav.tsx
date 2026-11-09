@@ -19,11 +19,12 @@ import {
   setReminderHour,
   type UserSettings,
 } from '@/utils/userSettings'
+import PushToggle from '@/components/PushToggle'
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
 // - 넓은 화면(md 이상): 로고 + 탭(대시보드, 장보기, 통계, 물건 등록, 선택된 탭 밑줄) + [내 계정]
-// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
+// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, 휴대폰 알림(이 기기), [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
 type NavKey = 'dashboard' | 'shopping' | 'stats' | 'new'
 
@@ -231,9 +232,9 @@ export default function TopNav({
                     />
                   </span>
                 </button>
-                {typeof settings === 'object' && settings.emailReminders && (
+                {typeof settings === 'object' && (
                   <label className="flex items-center justify-between gap-3 px-3 pb-2 text-sm">
-                    <span className="text-ink/70">알림 시간</span>
+                    <span className="text-ink/70">알림 시간 (메일·휴대폰)</span>
                     <select
                       value={settings.reminderHour}
                       onChange={(e) => handleHourChange(Number(e.target.value))}
@@ -251,6 +252,8 @@ export default function TopNav({
                     </select>
                   </label>
                 )}
+                <PushToggle userId={userId} menuOpen={menuOpen} />
+                <div className="my-1 border-t border-ink/10" />
                 <button
                   onClick={handleSamples}
                   disabled={typeof sampleCount !== 'number' || sampleBusy}

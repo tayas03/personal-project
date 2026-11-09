@@ -60,7 +60,7 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
-| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·통계·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치와 알림 시간 고르기, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·통계·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치, 알림 시간 고르기(메일·휴대폰 공통, 항상 보임), 휴대폰 알림 스위치(`PushToggle`), 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
 | `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
@@ -80,6 +80,10 @@
 | `src/components/BoughtDialog.tsx` | [샀어요] 입력 창(개수 −/+, 낸 돈, `PriceHint`). 휴대폰은 아래에서 올라오고 넓은 화면은 가운데, 바깥·Esc로 닫힘 |
 | `src/utils/userSettings.ts` | 사용자 설정 읽기·저장 `getUserSettings`(줄이 없으면 받기·오전 9시), `setEmailReminders`·`setReminderHour`(넘긴 칸만 upsert), 고를 수 있는 시간 `REMINDER_HOURS`, `hourLabel`(알림 함수에도 같은 함수가 있음) |
 | `supabase/sql/user_settings.sql` | `user_settings` 테이블·RLS 정책 SQL 사본 |
+| `public/sw.js` | 서비스 워커: 휴대폰 알림(웹 푸시) `{ title, body, url, tag }`을 받아 보여주고, 누르면 앱 창으로 이동 |
+| `src/utils/push.ts` | 휴대폰 알림 켜기·끄기(`enablePush`: 허용 요청 → 구독 → `push_subscriptions` upsert, `disablePush`), 상태(`getPushState`: 미설정·미지원·아이폰은 홈 화면 앱 필요·막힘·켬·끔), `showTestNotification`. 공개키 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` |
+| `src/components/PushToggle.tsx` | 계정 메뉴 "휴대폰 알림 받기" 스위치(이 기기에만) + [테스트 알림 보내기] |
+| `supabase/sql/push_subscriptions.sql` | 알림 주소 테이블·RLS 정책 SQL 사본 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
@@ -101,6 +105,7 @@
 
 - **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `ran_out_at`([다 썼어요]를 누른 날, 다시 사면 null, 2026-11-09 추가), `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `price`(그 구매에서 낸 돈 전체(원), null 가능, 0~1억 check, 2026-11-07 추가), `created_at`. 가격은 다음 구매일 계산에 쓰지 않는다
+- **push_subscriptions**: `id`, `user_id`(기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `endpoint`(unique), `p256dh`, `auth`, `created_at`. 휴대폰 알림을 켠 기기마다 한 줄. RLS: 본인 조회·추가·수정·삭제. 알림 함수가 404·410 응답을 받으면 그 줄을 지운다. 사본은 `supabase/sql/push_subscriptions.sql`
 - **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
 규칙:
@@ -142,7 +147,7 @@
 ## 로그인 설정
 
 - Google OAuth, PKCE 방식. 콜백에서 `exchangeCodeForSession` 사용.
-- 환경변수: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`(값은 Supabase의 Publishable key). `.env.local`과 Vercel 환경변수에 들어 있다.
+- 환경변수: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`(값은 Supabase의 Publishable key), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`(휴대폰 알림 공개키, 2026-11-09 추가). `.env.local`과 Vercel 환경변수에 들어 있다. 공개키가 없으면 휴대폰 알림 스위치가 "아직 준비 중이에요"로 눌리지 않는다.
 - Supabase URL Configuration: Site URL은 `https://refillme.vercel.app`, Redirect URLs에 `http://localhost:3043/**`와 `https://refillme.vercel.app/**`.
 
 ## 이메일 알림
@@ -152,8 +157,9 @@
 - Cron `daily-reminders`: `0 * * * *`(매시 정각)에 POST, 헤더 `x-cron-secret`. 이름은 그대로지만 2026-11-07부터 매시 실행(전에는 `0 0 * * *` 하루 1번). 응답 대기 시간 `timeout_milliseconds := 30000`(30초). 기본 5초로는 함수가 끝나기 전에 끊겨 메일이 안 갔다(2026-11-07에 SQL `cron.alter_job`으로 바꿈, 대시보드 Cron 화면은 5초까지만 설정 가능).
 - Cron 실행 결과 확인: SQL Editor에서 `select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 3;`
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
-- Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app).
-- 알림 대상: 메일 알림을 끄지 않은 사용자(`user_settings.email_reminders`가 false가 아님)의, 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. 사용자가 고른 시간(`reminder_hour`, 없으면 9시)이 지난 첫 실행에 보낸다(그 시간 실행이 실패해도 다음 정각에 보냄). [샀어요]·[아직 남았어요]를 누를 때까지 매일 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록. 설정을 읽지 못해도 알림은 보내고, 응답의 `settingsError`에 남긴다.
+- Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app), `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:이메일`, 휴대폰 알림용). VAPID 키는 사용자가 bash 터미널에서 `npx web-push generate-vapid-keys`로 만든다(개인키는 대화에 붙여넣지 않음).
+- 휴대폰 알림: 알림 함수가 `npm:web-push`로 `push_subscriptions`의 기기마다 보낸다(제목 RefillMe, 내용은 메일 제목에서 `[RefillMe] ` 뺀 것, 누르면 `/dashboard`). 메일 알림을 껐어도 휴대폰 알림을 켠 사용자는 대상이고, 메일이나 휴대폰 알림 중 하나라도 가면 `last_notified_at`을 기록한다. 응답에 `pushReady`·`pushDevices`·사용자별 `push`(보낸 수)·`pushErrors`가 남는다. 아이폰은 홈 화면에 추가한 앱(iOS 16.4 이상)에서만 켤 수 있다.
+- 알림 대상: 메일 알림을 끄지 않았거나 휴대폰 알림을 켠 사용자의, 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. 사용자가 고른 시간(`reminder_hour`, 없으면 9시)이 지난 첫 실행에 보낸다(그 시간 실행이 실패해도 다음 정각에 보냄). [샀어요]·[아직 남았어요]를 누를 때까지 매일 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록. 설정을 읽지 못해도 알림은 보내고, 응답의 `settingsError`에 남긴다.
 - Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
 - 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.
 
@@ -189,6 +195,9 @@
 | 로그인 후 `localhost:3000`으로 이동 | Supabase Site URL·Redirect URLs 설정 문제 |
 | 사이트가 안 열림 (`ERR_CONNECTION_REFUSED`) | 개발 서버가 꺼졌거나 VS Code 연결이 끊김 |
 | 알림 메일이 안 옴, `net._http_response`의 `status_code`가 NULL | Cron 응답 대기 시간 초과(`timed_out` true) → `timeout_milliseconds`를 30000으로 |
+| 개발 서버를 다시 켠 뒤 브라우저 탭이 "제목 없음"으로 멈추고 npm 터미널에 `GET` 기록이 없음 | VS Code 포트 전달이 끊김(서버 쪽 `curl localhost:3043`은 200) → 포트 탭에서 3043 포트 전달 중지 → 다시 포트 전달 |
+| 휴대폰 알림 켤 때 `Could not find the table 'public.push_subscriptions'` | `push_subscriptions.sql`을 실행 안 함 또는 스키마 캐시 → SQL 실행 후 `notify pgrst, 'reload schema';` |
+| 맥에서 [테스트 알림 보내기]를 눌러도 아무것도 안 뜸(오류 창도 없음) | 맥 시스템 설정 → 알림 → Google Chrome 알림 허용·스타일, 집중 모드 확인 |
 | 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 안 함 (`git status -sb`에 `[ahead N]`) |
 
 ## 앞으로 할 일
