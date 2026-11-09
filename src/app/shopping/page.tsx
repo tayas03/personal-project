@@ -11,6 +11,7 @@ import { registerProducts } from '@/utils/registerProducts'
 import { parsePrice, priceProblem } from '@/utils/money'
 import { badgeStyle, dDayText, type Schedule } from '@/utils/dday'
 import { cardClass, pageWidth } from '@/utils/ui'
+import { BUNDLE_DAYS, isBundleCandidate, storeName } from '@/utils/bundle'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import ProductThumb from '@/components/ProductThumb'
@@ -121,6 +122,20 @@ export default function ShoppingPage() {
   // 목록: 곧 사야 하는 물건 + 직접 담은 물건 / 나머지는 [+ 담기] 후보
   const listRows = rows.filter((r) => r.schedule.isDue || saved.added.includes(r.product.id))
   const otherRows = rows.filter((r) => !r.schedule.isDue && !saved.added.includes(r.product.id))
+  const bundleRows = otherRows.filter((r) => isBundleCandidate(r.schedule)) // 2주 안에 다 쓸 물건
+  const restRows = otherRows.filter((r) => !isBundleCandidate(r.schedule))
+
+  // 살 물건을 구매처별로 묶음 (물건이 많은 곳부터, 구매처 없는 물건은 맨 뒤)
+  const NO_STORE = '구매처 링크 없음'
+  const groups = new Map<string, Row[]>()
+  for (const row of listRows) {
+    const key = storeName(row.product.purchase_url) ?? NO_STORE
+    groups.set(key, [...(groups.get(key) ?? []), row])
+  }
+  const groupList = [...groups.entries()].sort(
+    ([a, ra], [b, rb]) => Number(a === NO_STORE) - Number(b === NO_STORE) || rb.length - ra.length
+  )
+  const showGroupTitles = groupList.length > 1 || (groupList.length === 1 && groupList[0][0] !== NO_STORE)
   const checkedRows = listRows.filter((r) => entryOf(r.product.id).checked)
 
   const addToList = (id: string) => updateSaved({ ...saved, added: [...saved.added, id] })
@@ -248,29 +263,71 @@ export default function ShoppingPage() {
                   지금 살 물건이 없어요. 필요한 물건은 아래에서 담아 주세요.
                 </p>
               ) : (
-                <ul className="flex flex-col">
-                  {listRows.map((row) => (
-                    <ShoppingItem
-                      key={row.product.id}
-                      row={row}
-                      entry={entryOf(row.product.id)}
-                      added={!row.schedule.isDue}
-                      onChange={(fields) => setEntry(row.product.id, fields)}
-                      onRemove={() => removeFromList(row.product.id)}
-                    />
+                <div className="flex flex-col gap-4">
+                  {groupList.map(([store, groupRows]) => (
+                    <div key={store}>
+                      {showGroupTitles && (
+                        <h3 className="border-b border-ink/10 pb-2 text-sm font-semibold text-ink/60">
+                          {store === NO_STORE ? store : `🏬 ${store}`} · {groupRows.length}개
+                          {store !== NO_STORE && groupRows.length > 1 && (
+                            <span className="font-normal text-ink/50"> · 한 번에 주문하면 배송도 한 번에</span>
+                          )}
+                        </h3>
+                      )}
+                      <ul className="flex flex-col">
+                        {groupRows.map((row) => (
+                          <ShoppingItem
+                            key={row.product.id}
+                            row={row}
+                            entry={entryOf(row.product.id)}
+                            added={!row.schedule.isDue}
+                            onChange={(fields) => setEntry(row.product.id, fields)}
+                            onRemove={() => removeFromList(row.product.id)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
             </section>
 
-            {otherRows.length > 0 && (
+            {bundleRows.length > 0 && (
+              <section className={`${cardClass} flex flex-col gap-3`}>
+                <h2 className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-lg font-bold">같이 사 두면 좋은 물건</span>
+                  <span className="text-sm text-ink/50">{BUNDLE_DAYS}일 안에 다 쓸 것 같아요</span>
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {bundleRows.map(({ product, schedule }) => {
+                    const store = storeName(product.purchase_url)
+                    return (
+                      <button
+                        key={product.id}
+                        type="button"
+                        onClick={() => addToList(product.id)}
+                        className="rounded-full border border-tide/40 bg-tide/5 px-4 py-2 text-sm hover:border-tide"
+                      >
+                        + {product.icon ?? getProductEmoji(product.name, product.category)} {product.name}
+                        <span className="ml-1 text-ink/50">
+                          {dDayText(schedule.daysLeft)}
+                          {store && ` · ${store}`}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+
+            {restRows.length > 0 && (
               <section className={`${cardClass} flex flex-col gap-3`}>
                 <h2 className="flex flex-wrap items-baseline gap-x-2">
                   <span className="text-lg font-bold">다른 물건도 담기</span>
                   <span className="text-sm text-ink/50">아직 여유 있는 물건이에요</span>
                 </h2>
                 <div className="flex flex-wrap gap-2">
-                  {otherRows.map(({ product, schedule }) => (
+                  {restRows.map(({ product, schedule }) => (
                     <button
                       key={product.id}
                       type="button"

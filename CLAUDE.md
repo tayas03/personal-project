@@ -45,7 +45,8 @@
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
 | `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]. 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외). 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
-| `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + [+ 담기]로 담은 물건 체크리스트, 체크하면 개수·낸 돈 칸, [체크한 N개 샀어요]로 `register_products`(`product_id`) 한 번에 기록, [📋 목록 복사]. 체크·담은 물건은 `localStorage` `refillme-shopping-사용자ID`에만(브라우저 저장 실패해도 동작). 휴대폰은 대시보드 카드, 넓은 화면은 `TopNav` [장보기] 탭 |
+| `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + [+ 담기]로 담은 물건 체크리스트, 체크하면 개수·낸 돈 칸, [체크한 N개 샀어요]로 `register_products`(`product_id`) 한 번에 기록, [📋 목록 복사]. 살 물건은 구매처(`storeName`)별로 묶어 보여주고, 14일 안에 다 쓸 물건은 "같이 사 두면 좋은 물건"으로 따로 보여줌. 체크·담은 물건은 `localStorage` `refillme-shopping-사용자ID`에만(브라우저 저장 실패해도 동작). 휴대폰은 대시보드 카드(넓은 화면은 같이 사면 좋은 물건이 있을 때만 카드), 넓은 화면은 `TopNav` [장보기] 탭 |
+| `src/utils/bundle.ts` | 같이 사면 좋은 물건: `BUNDLE_DAYS`(14), `isBundleCandidate`(곧 사야 해요는 아니고 14일 안에 다 씀), `storeName`(구매처 주소 → 쿠팡·네이버·올리브영 등, 모르면 주소 이름) |
 | `src/utils/dday.ts` | `dDayText`·`remainingText`·`formatMonthDay`·`levelColor`·`badgeStyle`·`Schedule` (대시보드·장보기 공용, 알림 메일에도 같은 글자) |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜·낸 돈(휴대폰 위아래, 태블릿·좁은 노트북 `md` 2열, 넓은 노트북 `xl` 한 줄 표 `TABLE_COLS`, 폭은 `wideWidth`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |

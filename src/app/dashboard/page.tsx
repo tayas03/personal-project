@@ -25,6 +25,7 @@ import Wave from '@/components/Wave'
 import { HeadlineSkeleton, ProductCardSkeleton } from '@/components/LoadingSkeleton'
 import BoughtDialog from '@/components/BoughtDialog'
 import { formatWon } from '@/utils/money'
+import { isBundleCandidate } from '@/utils/bundle'
 import {
   badgeStyle,
   dDayText,
@@ -217,6 +218,8 @@ export default function DashboardPage() {
   }
   const emptyText = (text: string) => (searching ? '찾는 조건에 맞는 물건이 없어요.' : text)
   const spending = getMonthlySpending(rows)
+  // 곧 살 물건이 있을 때, 2주 안에 다 쓸 물건은 같이 사 두면 좋다고 알려줌
+  const bundleCount = dueRows.length > 0 ? rows.filter((r) => isBundleCandidate(r.schedule)).length : 0
   const sampleCount = rows.filter((r) => r.product.is_sample).length
 
   const headline =
@@ -317,13 +320,20 @@ export default function DashboardPage() {
             {/* 이번 달 지출 (가격을 넣은 구매 기록이 하나라도 있을 때) */}
             {spending && <SpendingCard spending={spending} />}
 
-            {/* 휴대폰: 장보기 목록 입구 (넓은 화면은 위쪽 메뉴의 [장보기] 탭) */}
+            {/* 장보기 목록 입구: 휴대폰은 늘 보이고, 넓은 화면은 같이 사면 좋은 물건이 있을 때만 (평소엔 위쪽 [장보기] 탭) */}
             <Link
               href="/shopping"
-              className="flex items-center justify-between gap-3 rounded-xl border border-ink/10 bg-white px-5 py-4 hover:border-tide md:hidden"
+              className={`items-center justify-between gap-3 rounded-xl border border-ink/10 bg-white px-5 py-4 hover:border-tide ${
+                bundleCount > 0 ? 'flex' : 'flex md:hidden'
+              }`}
             >
-              <span className="font-semibold">🛒 장보기 목록</span>
-              <span className="text-sm text-ink/60">
+              <span className="flex flex-col">
+                <span className="font-semibold">🛒 장보기 목록</span>
+                {bundleCount > 0 && (
+                  <span className="text-sm text-ink/60">같이 사 두면 좋은 물건 {bundleCount}개도 있어요</span>
+                )}
+              </span>
+              <span className="shrink-0 text-sm text-ink/60">
                 {dueRows.length > 0 ? `살 물건 ${dueRows.length}개 →` : '열기 →'}
               </span>
             </Link>

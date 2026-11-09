@@ -56,6 +56,7 @@ flowchart LR
 | `src/app/dashboard/page.tsx` | 대시보드 |
 | `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + 직접 담은 물건 체크리스트, 체크한 물건을 `register_products`(`product_id`)로 한 번에 구매 기록. 체크·담은 물건·개수·낸 돈은 `localStorage`(`refillme-shopping-사용자ID`)에만 저장 |
 | `src/utils/priceStats.ts` | 1개 가격(낸 돈 ÷ 개수) 기준 지난번·가장 쌀 때·평균 계산과 비교 문구. `src/components/PriceHint.tsx`가 [샀어요] 입력 창·장보기 목록에서 보여준다 |
+| `src/utils/bundle.ts` | 같이 사면 좋은 물건(곧 사야 해요는 아니고 14일 안에 다 씀)과 구매처 주소 → 쇼핑몰 이름 |
 | `src/utils/dday.ts` | D-day 글자, 남은 양 문구, 게이지·배지 색 (대시보드·장보기 공용) |
 | `src/app/products/new/page.tsx` | 물건 등록. 구매 내역으로 채우기(`PurchaseImport` `target="form"` `collapsible`)로 칸 채우기, 비슷한 기존 물건이면 `register_products`에 `product_id`로 구매 기록만 추가 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록 |
