@@ -80,7 +80,7 @@ export default function DashboardPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(purchased_at, quantity, price, created_at)'
+        'id, user_id, household_id, name, category, icon, image_path, is_sample, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(purchased_at, quantity, price, created_at, user_id)'
       )
 
     if (error) {
@@ -232,7 +232,7 @@ export default function DashboardPage() {
     setCategoryFilter(null)
   }
   const emptyText = (text: string) => (searching ? '찾는 조건에 맞는 물건이 없어요.' : text)
-  const spending = getMonthlySpending(rows)
+  const spending = getMonthlySpending(rows, userId)
   // 곧 살 물건이 있을 때, 2주 안에 다 쓸 물건은 같이 사 두면 좋다고 알려줌
   const bundleCount = dueRows.length > 0 ? rows.filter((r) => isBundleCandidate(r.schedule)).length : 0
   const sampleCount = rows.filter((r) => r.product.is_sample).length
@@ -508,8 +508,9 @@ export default function DashboardPage() {
 // 섹션 제목 + 옆에 회색 짧은 설명
 type Spending = { month: number; thisTotal: number; lastTotal: number; unpriced: number }
 
-// 이번 달·지난달 지출 (가격을 넣은 구매 기록만, 예시 물건 제외). 가격을 넣은 기록이 하나도 없으면 null
-function getMonthlySpending(rows: ProductRow[]): Spending | null {
+// 이번 달·지난달 지출 (가격을 넣은 구매 기록만, 예시 물건 제외, 내가 기록한 것만). 가격을 넣은 기록이 하나도 없으면 null
+// 우리 집과 함께 쓰는 물건은 다른 사람이 산 기록도 보이지만, 그 돈은 내 지출에 넣지 않는다
+function getMonthlySpending(rows: ProductRow[], userId: string | null): Spending | null {
   const thisMonth = getTodayString().slice(0, 7) // 'YYYY-MM'
   const [y, m] = thisMonth.split('-').map(Number)
   const lastMonth = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
@@ -521,6 +522,7 @@ function getMonthlySpending(rows: ProductRow[]): Spending | null {
   for (const { product } of rows) {
     if (product.is_sample) continue
     for (const p of product.purchases) {
+      if (userId && p.user_id && p.user_id !== userId) continue // 다른 사람이 산 기록
       const month = p.purchased_at.slice(0, 7)
       const price = p.price ?? null
       if (price !== null) anyPrice = true
@@ -687,6 +689,9 @@ function ProductCard({
             {product.category}
             {product.is_sample && (
               <span className="rounded border border-ink/15 px-1.5 text-xs text-ink/60">예시</span>
+            )}
+            {product.household_id && (
+              <span className="rounded border border-tide/40 px-1.5 text-xs text-tide">🏠 함께</span>
             )}
           </p>
         </div>

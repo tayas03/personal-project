@@ -3,7 +3,8 @@
 --
 -- 받는 값: 품목 배열(JSON). 품목마다 둘 중 하나다.
 --   1) 새 물건: name, category, expected_days, quantity, purchased_at
---      (선택: icon, image_path, purchase_url, remind_before_days, price)
+--      (선택: icon, image_path, purchase_url, remind_before_days, price, shared)
+--      shared가 true면 내가 속한 "우리 집"과 함께 쓰는 물건으로 만든다 (household.sql 먼저 실행)
 --      → products에 물건을 만들고 purchases에 첫 구매 기록을 넣는다.
 --   2) 기존 물건에 구매 기록 추가: product_id, quantity, purchased_at (선택: price)
 --   price는 그 구매에서 낸 돈 전체(원). 없거나 null이면 가격 없이 저장한다.
@@ -96,7 +97,7 @@ begin
       end if;
 
       insert into public.products
-        (user_id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days)
+        (user_id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, household_id)
       values (
         uid,
         btrim(item->>'name'),
@@ -105,7 +106,8 @@ begin
         nullif(item->>'image_path', ''),
         nullif(btrim(item->>'purchase_url'), ''),
         (item->>'expected_days')::int,
-        coalesce((item->>'remind_before_days')::int, 7)
+        coalesce((item->>'remind_before_days')::int, 7),
+        case when coalesce((item->>'shared')::boolean, false) then public.my_household_id() end
       )
       returning id into new_id;
 

@@ -15,6 +15,7 @@ export type NewProductItem = {
   image_path?: string | null
   purchase_url?: string | null
   remind_before_days?: number
+  shared?: boolean // true면 내가 속한 '우리 집'과 함께 쓰는 물건으로
   price?: number | null // 그 구매에서 낸 돈 전체(원)
 }
 

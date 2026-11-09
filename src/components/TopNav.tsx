@@ -21,11 +21,12 @@ import {
 } from '@/utils/userSettings'
 import PushToggle from '@/components/PushToggle'
 import CalendarDialog from '@/components/CalendarDialog'
+import HouseholdDialog from '@/components/HouseholdDialog'
 
 // 청록 헤더 안의 위쪽 메뉴
 // - 휴대폰: 로고 + [⋯] 계정 메뉴 (탭은 숨기고, 물건 등록은 오른쪽 아래 + 버튼으로)
 // - 넓은 화면(md 이상): 로고 + 탭(대시보드, 장보기, 통계, 물건 등록, 선택된 탭 밑줄) + [내 계정]
-// 계정 메뉴: 이메일, 메일 알림 켜기/끄기와 알림 시간, 휴대폰 알림(이 기기), [📅 캘린더에 연결], [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
+// 계정 메뉴: 이메일, [🏠 우리 집], 메일 알림 켜기/끄기와 알림 시간, 휴대폰 알림(이 기기), [📅 캘린더에 연결], [예시 물건 넣어보기] 또는 [예시 물건 지우기], [로그아웃]
 
 type NavKey = 'dashboard' | 'shopping' | 'stats' | 'new'
 
@@ -58,6 +59,7 @@ export default function TopNav({
   const [settings, setSettings] = useState<UserSettings | 'loading' | 'error'>('loading')
   const [mailBusy, setMailBusy] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [householdOpen, setHouseholdOpen] = useState(false)
   const mailOn = typeof settings === 'object' ? settings.emailReminders : null
 
   useEffect(() => {
@@ -202,6 +204,16 @@ export default function TopNav({
                 <p className="truncate px-3 py-2 text-sm text-ink/60">{email}</p>
                 <div className="my-1 border-t border-ink/10" />
                 <button
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setHouseholdOpen(true)
+                  }}
+                  disabled={!userId}
+                  className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-mist disabled:text-ink/50"
+                >
+                  🏠 우리 집 (함께 쓰기)
+                </button>
+                <button
                   role="switch"
                   aria-checked={mailOn === true}
                   onClick={handleMailToggle}
@@ -285,6 +297,16 @@ export default function TopNav({
         </div>
       </div>
       {calendarOpen && userId && <CalendarDialog userId={userId} onClose={() => setCalendarOpen(false)} />}
+      {householdOpen && userId && (
+        <HouseholdDialog
+          userId={userId}
+          onClose={() => setHouseholdOpen(false)}
+          onChange={() => {
+            if (onSamplesChange) onSamplesChange() // 대시보드는 목록을 다시 불러옴
+            else router.refresh()
+          }}
+        />
+      )}
     </nav>
   )
 }

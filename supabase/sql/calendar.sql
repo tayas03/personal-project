@@ -6,6 +6,9 @@
 -- 2) calendar_products(feed_token): 토큰이 맞는 사람의 물건과 구매 기록을 JSON으로 돌려준다.
 --    캘린더 앱은 로그인을 못 해서, 로그인 없이(anon) 부를 수 있게 security definer로 만든다.
 --    토큰을 모르면 아무것도 돌려주지 않는다. 예시 물건은 뺀다. 가격·사진 같은 정보는 넣지 않는다.
+--
+-- ※ household.sql이 이 함수를 "우리 집과 함께 쓰는 물건"까지 포함하는 버전으로 바꾼다.
+--    household.sql을 실행한 뒤에는 이 파일의 함수 부분을 다시 실행하지 않는다.
 
 alter table public.user_settings
   add column if not exists calendar_token uuid not null default gen_random_uuid();

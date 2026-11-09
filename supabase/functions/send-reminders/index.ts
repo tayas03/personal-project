@@ -6,6 +6,7 @@ type Purchase = { purchased_at: string; quantity: number }
 type Product = {
   id: string
   user_id: string
+  household_id: string | null // 값이 있으면 '우리 집과 함께' 쓰는 물건
   name: string
   category: string
   icon: string | null
@@ -275,7 +276,7 @@ Deno.serve(async (req) => {
   const { data: products, error } = await supabase
     .from('products')
     .select(
-      'id, user_id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, last_notified_at, purchases(purchased_at, quantity)'
+      'id, user_id, household_id, name, category, icon, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, last_notified_at, purchases(purchased_at, quantity)'
     )
     .eq('is_sample', false) // 대시보드에서 넣은 예시 물건은 알리지 않음
 
@@ -311,6 +312,20 @@ Deno.serve(async (req) => {
   const wantsEmail = (userId: string) => !mailOff.has(userId)
   const hasPush = (userId: string) => (subsByUser.get(userId)?.length ?? 0) > 0
 
+  // 우리 집: 집마다 사람 목록. 함께 쓰는 물건은 같은 집 사람 모두에게 알린다
+  const { data: memberRows, error: membersError } = await supabase
+    .from('household_members')
+    .select('user_id, household_id')
+  const membersByHouse = new Map<string, string[]>()
+  for (const m of (memberRows ?? []) as { user_id: string; household_id: string }[]) {
+    membersByHouse.set(m.household_id, [...(membersByHouse.get(m.household_id) ?? []), m.user_id])
+  }
+  // 이 물건의 알림을 받을 사람들 (메일이나 휴대폰 알림 중 하나라도 받는 사람만)
+  const recipientsOf = (product: Product) => {
+    const people = product.household_id ? (membersByHouse.get(product.household_id) ?? [product.user_id]) : [product.user_id]
+    return people.filter((uid) => wantsEmail(uid) || hasPush(uid))
+  }
+
   // Cron이 매시 정각에 부른다. 고른 시간이 지났고 오늘 아직 안 보낸 사람에게 보낸다.
   // (어떤 시간에 실행이 실패해도 다음 정각에 보냄, 오늘 보냈는지는 last_notified_at으로 확인)
   const nowHour = hourKST()
@@ -319,8 +334,10 @@ Deno.serve(async (req) => {
   const byUser = new Map<string, MailItem[]>()
 
   for (const product of (products ?? []) as Product[]) {
-    if (!wantsEmail(product.user_id) && !hasPush(product.user_id)) continue // 메일도 휴대폰 알림도 안 받음
-    if (nowHour < reminderHour(product.user_id)) continue // 아직 고른 시간이 아님
+    const recipients = recipientsOf(product)
+    if (recipients.length === 0) continue // 메일도 휴대폰 알림도 안 받음
+    // 아직 고른 시간이 아님 (함께 쓰는 물건은 같은 집 사람 중 가장 이른 시간에 모두에게 한 번에)
+    if (nowHour < Math.min(...recipients.map(reminderHour))) continue
 
     const schedule = getSchedule(product)
     if (!schedule) continue
@@ -332,14 +349,16 @@ Deno.serve(async (req) => {
 
     if (!isDue || alreadyNotified) continue
 
-    const items = byUser.get(product.user_id) ?? []
-    items.push({
-      product,
-      nextDate: fromDay(schedule.nextDay),
-      daysLeft: schedule.nextDay - todayDay,
-      ranOut: schedule.ranOut,
-    })
-    byUser.set(product.user_id, items)
+    for (const uid of recipients) {
+      const items = byUser.get(uid) ?? []
+      items.push({
+        product,
+        nextDate: fromDay(schedule.nextDay),
+        daysLeft: schedule.nextDay - todayDay,
+        ranOut: schedule.ranOut,
+      })
+      byUser.set(uid, items)
+    }
   }
 
   const results: unknown[] = []
@@ -421,6 +440,7 @@ Deno.serve(async (req) => {
     pushDevices: subRows?.length ?? 0,
     settingsError: settingsError?.message ?? null,
     subsError: subsError?.message ?? null,
+    membersError: membersError?.message ?? null,
     results,
   })
 })

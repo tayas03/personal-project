@@ -76,6 +76,7 @@ flowchart LR
 | `src/components/PriceInput.tsx` | 낸 돈 입력 칸 (`src/utils/money.ts`의 `parsePrice`·`formatWon`과 함께 씀) |
 | `src/app/api/calendar/[token]/route.ts`, `src/utils/ics.ts` | 캘린더 구독 주소. 비밀 토큰으로 데이터베이스 함수 `calendar_products`를 불러 물건마다 다 쓰는 날 일정을 담은 `.ics`를 만든다 |
 | `src/components/CalendarDialog.tsx` | 계정 메뉴의 캘린더 연결 창 |
+| `src/utils/household.ts`, `src/components/HouseholdDialog.tsx`, `src/app/join/page.tsx` | 우리 집 만들기·초대 코드/링크로 들어가기·나가기 |
 | `public/sw.js` | 서비스 워커. 휴대폰 알림을 받아 보여주고, 누르면 앱으로 이동 |
 | `src/utils/push.ts`, `src/components/PushToggle.tsx` | 휴대폰 알림 켜기·끄기(브라우저 구독을 `push_subscriptions`에 저장), 계정 메뉴 스위치와 테스트 알림 |
 | `src/components/LoadingSkeleton.tsx` | 대시보드·물건 정보 화면을 불러오는 동안 보여주는 회색 자리 표시 (진짜 화면과 같은 배치) |
@@ -129,12 +130,15 @@ flowchart LR
 | purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
 | purchases | `purchased_at`, `quantity`, `price` | 산 날짜, 산 개수, 낸 돈 전체(원, 선택, 0~1억) |
 | purchases | `created_at` | 만든 시각 |
+| households | `id`, `name`, `invite_code` | 우리 집 (이름, 6자리 초대 코드) |
+| household_members | `user_id`, `household_id`, `display_name` | 집 사람 (한 사람은 집 하나에만) |
+| products | `household_id` | 함께 쓰는 집 (null이면 나만 보기) |
 | push_subscriptions | `user_id`, `endpoint`, `p256dh`, `auth` | 휴대폰 알림을 켠 기기마다 한 줄 (알림 주소와 암호화 열쇠) |
 | user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
 | user_settings | `calendar_token` | 캘린더 구독 주소용 비밀 토큰 (사람마다 다름, 새로 만들 수 있음) |
 | user_settings | `email_reminders`, `reminder_hour`, `updated_at` | 메일 알림 받기(기본 true), 받을 시간(한국 시간 0~23, 기본 9), 바꾼 시각 |
 
-물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다. 설정은 `profiles` 대신 `user_settings`에 둔다. 줄이 없으면 기본값(메일 알림 받기)이고, 계정 메뉴에서 처음 바꿀 때 upsert로 줄이 생긴다. RLS 정책은 본인 줄 조회·추가·수정이고, SQL 사본은 `supabase/sql/user_settings.sql`이다.
+물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 우리 집과 함께 쓰는 물건은 같은 집 사람도 보고 기록할 수 있다(`household.sql`의 추가 정책). 지출(대시보드 카드, 통계)은 내가 기록한 구매만 더한다. 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다. 설정은 `profiles` 대신 `user_settings`에 둔다. 줄이 없으면 기본값(메일 알림 받기)이고, 계정 메뉴에서 처음 바꿀 때 upsert로 줄이 생긴다. RLS 정책은 본인 줄 조회·추가·수정이고, SQL 사본은 `supabase/sql/user_settings.sql`이다.
 
 물건 등록(한 개, 여러 개 모두)은 데이터베이스 함수 `register_products` 한 번으로 저장한다. 함수는 품목마다 `products`에 물건을 넣고 그 `id`로 `purchases`에 첫 구매 기록을 넣는다. 한 번의 호출이 하나의 트랜잭션이라, 품목 하나라도 실패하면 아무것도 저장되지 않는다. 그래서 구매 기록 없이 물건만 남아 대시보드에 안 보이는 일이 생기지 않는다.
 

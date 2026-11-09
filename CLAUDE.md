@@ -44,7 +44,7 @@
 | `src/app/login/page.tsx` | 로그인 화면, Google OAuth 시작 (`redirectTo: origin + /auth/callback`). 넓은 화면은 가운데 정렬 + 특징 3열 |
 | `src/app/auth/callback/route.ts` | OAuth code를 세션으로 교환하고 쿠키에 저장, 성공 시 `/dashboard` |
 | `src/app/page.tsx` | 로그인 여부에 따라 `/dashboard` 또는 `/login`으로 이동 |
-| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]·작은 [다 썼어요]/[다 쓴 기록 취소](`ran_out_at`). 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외). 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
+| `src/app/dashboard/page.tsx` | 물건 목록, 게이지, D-day, [샀어요](`BoughtDialog`: 개수·낸 돈)·[아직 남았어요]·[구매처 열기]·작은 [다 썼어요]/[다 쓴 기록 취소](`ran_out_at`). 가격을 넣은 기록이 있으면 "N월 생필품 지출" 카드(`getMonthlySpending`, 지난달 비교, 예시 물건 제외, 내가 기록한 구매만). 함께 쓰는 물건 카드에 "🏠 함께" 배지. 물건이 4개(`SEARCH_MIN`) 이상이면 이름 찾기 칸 + 분류 칩(가진 분류만)으로 거르기, [전체/곧 사야 해요/여유 있어요]와 함께 적용 |
 | `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + [+ 담기]로 담은 물건 체크리스트, 체크하면 개수·낸 돈 칸, [체크한 N개 샀어요]로 `register_products`(`product_id`) 한 번에 기록, [📋 목록 복사]. 살 물건은 구매처(`storeName`)별로 묶어 보여주고, 14일 안에 다 쓸 물건은 "같이 사 두면 좋은 물건"으로 따로 보여줌. 체크·담은 물건은 `localStorage` `refillme-shopping-사용자ID`에만(브라우저 저장 실패해도 동작). 휴대폰은 대시보드 카드(넓은 화면은 같이 사면 좋은 물건이 있을 때만 카드), 넓은 화면은 `TopNav` [장보기] 탭 |
 | `src/utils/bundle.ts` | 같이 사면 좋은 물건: `BUNDLE_DAYS`(14), `isBundleCandidate`(곧 사야 해요는 아니고 14일 안에 다 씀), `storeName`(구매처 주소 → 쿠팡·네이버·올리브영 등, 모르면 주소 이름) |
 | `src/utils/dday.ts` | `dDayText`·`remainingText`·`formatMonthDay`·`levelColor`·`badgeStyle`·`Schedule` (대시보드·장보기 공용, 알림 메일에도 같은 글자) |
@@ -60,7 +60,7 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
-| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·통계·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치, 알림 시간 고르기(메일·휴대폰 공통, 항상 보임), 휴대폰 알림 스위치(`PushToggle`), 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·통계·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, [🏠 우리 집 (함께 쓰기)], 메일 알림 받기 스위치, 알림 시간 고르기(메일·휴대폰 공통, 항상 보임), 휴대폰 알림 스위치(`PushToggle`), 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
 | `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |
@@ -84,6 +84,10 @@
 | `src/utils/ics.ts` | `.ics` 만들기: 물건마다 다 쓰는 날 하루 종일 일정("🛒 이름 다 쓸 때쯤", 다 썼으면 "다 썼어요 · 지금 사기"), 75바이트 줄 접기, CRLF |
 | `src/components/CalendarDialog.tsx` | 계정 메뉴 [📅 캘린더에 연결] 창: 아이폰·맥(webcal), 구글 캘린더(cid), 주소 복사, [주소 새로 만들기] |
 | `supabase/sql/calendar.sql` | `user_settings.calendar_token` 추가, `calendar_products(feed_token)` 함수(security definer, anon 실행 가능, 예시 물건 제외) SQL 사본 |
+| `src/utils/household.ts` | 우리 집: `getMyHousehold`(집·사람 목록), `createHousehold`·`joinHousehold`·`leaveHousehold`·`regenerateInviteCode`(데이터베이스 함수), `renameHousehold`, `inviteLink`(`/join?code=`) |
+| `src/components/HouseholdDialog.tsx` | 계정 메뉴 [🏠 우리 집 (함께 쓰기)] 창: 없으면 만들기·코드로 들어가기, 있으면 이름·사람·초대 코드/링크 복사·코드 새로 만들기·나가기 |
+| `src/app/join/page.tsx` | 초대 링크 화면. 로그인했으면 [들어가기], 아니면 로그인 안내, 이미 다른 집이면 나오라고 안내 |
+| `supabase/sql/household.sql` | 우리 집 테이블·정책·트리거·함수, 함께 쓰는 물건 정책(물건·구매 기록·사진), 캘린더 함수 갱신 SQL 사본 |
 | `public/sw.js` | 서비스 워커: 휴대폰 알림(웹 푸시) `{ title, body, url, tag }`을 받아 보여주고, 누르면 앱 창으로 이동 |
 | `src/utils/push.ts` | 휴대폰 알림 켜기·끄기(`enablePush`: 허용 요청 → 구독 → `push_subscriptions` upsert, `disablePush`), 상태(`getPushState`: 미설정·미지원·아이폰은 홈 화면 앱 필요·막힘·켬·끔), `showTestNotification`. 공개키 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` |
 | `src/components/PushToggle.tsx` | 계정 메뉴 "휴대폰 알림 받기" 스위치(이 기기에만) + [테스트 알림 보내기] |
@@ -109,6 +113,9 @@
 
 - **products**: `id`, `user_id`(기본값 `auth.uid()`), `name`, `category`, `icon`(null이면 자동), `image_path`(Storage 사진 경로, null이면 아이콘), `is_sample`(예시 물건이면 true, 기본 false), `purchase_url`, `expected_days`, `remind_before_days`(기본 7), `snoozed_until`, `ran_out_at`([다 썼어요]를 누른 날, 다시 사면 null, 2026-11-09 추가), `last_notified_at`, `created_at`
 - **purchases**: `id`, `product_id`(products 삭제 시 함께 삭제), `user_id`, `purchased_at`(date), `quantity`, `price`(그 구매에서 낸 돈 전체(원), null 가능, 0~1억 check, 2026-11-07 추가), `created_at`. 가격은 다음 구매일 계산에 쓰지 않는다
+- **households**: `id`, `name`(1~20자, 기본 '우리 집'), `invite_code`(6자리, unique), `created_at`. RLS: 내 집만 보기·이름 바꾸기
+- **household_members**: `user_id`(기본키라 한 사람은 집 하나), `household_id`, `display_name`(Google 이름 또는 이메일 앞부분), `joined_at`. RLS: 같은 집 사람만 보기. 들어가기·나가기는 함수(`create_household`·`join_household`·`leave_household`·`regenerate_invite_code`, security definer)로만
+- **products.household_id**: 값이 있으면 그 집과 함께 쓰는 물건(null이면 나만 보기). 2026-11-09 추가
 - **push_subscriptions**: `id`, `user_id`(기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `endpoint`(unique), `p256dh`, `auth`, `created_at`. 휴대폰 알림을 켠 기기마다 한 줄. RLS: 본인 조회·추가·수정·삭제. 알림 함수가 404·410 응답을 받으면 그 줄을 지운다. 사본은 `supabase/sql/push_subscriptions.sql`
 - **user_settings**: `user_id`(기본키, 기본값 `auth.uid()`, 계정 삭제 시 함께 삭제), `email_reminders`(기본 true), `reminder_hour`(한국 시간 0~23, 기본 9), `calendar_token`(캘린더 구독 주소용 비밀 uuid, 기본 `gen_random_uuid()`, unique, 2026-11-09 추가), `updated_at`. 한 사람당 한 줄이고, 줄이 없으면 메일 알림을 받는 것으로 본다. RLS: 본인 조회·추가·수정. 사본은 `supabase/sql/user_settings.sql`
 
@@ -117,8 +124,9 @@
 - 두 테이블 모두 RLS가 켜져 있고, 본인 데이터만 조회·추가·수정·삭제하는 정책이 있다. 구매 기록은 본인 물건에만 추가할 수 있다.
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
+- 우리 집(2026-11-09, `household.sql`): 기존 "본인 데이터" 정책은 그대로 두고 함께 쓰는 물건 정책을 더했다. 같은 집 사람은 함께 쓰는 물건을 보고·고치고(공유 해제 불가), 그 물건의 구매 기록을 보고·추가·고치기·삭제할 수 있다. 구매 기록 조회는 "볼 수 있는 물건의 기록". 사진도 같은 집 사람이 볼 수 있다(storage select 정책). 물건 삭제와 함께 쓰기 바꾸기는 만든 사람만(화면에서도 막음). 트리거 `check_product_household`: 물건 주인 변경 금지, 만든 사람이 속한 집에만 넣기. 집에서 나가면 내가 만든 함께 쓰는 물건은 나만 보기로, 마지막 사람이 나가면 집 삭제. `my_household_id()`는 정책용 security definer 함수
 - 캘린더: `calendar_products(feed_token uuid)`는 security definer라 RLS를 거치지 않고, 토큰이 맞는 사람의 물건(예시 제외)과 구매 기록(날짜·개수만)을 JSON으로 돌려준다. anon도 실행 가능(캘린더 앱은 로그인 못 함). 토큰이 곧 비밀이라 [주소 새로 만들기]로 바꿀 수 있다. 사본은 `supabase/sql/calendar.sql`
-- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
+- 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 새 물건 품목의 `shared`가 true면 `household_id = my_household_id()`. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
 - 무료 플랜이라 오래 쓰지 않으면 프로젝트가 일시정지된다. 주소를 찾을 수 없다는 오류(`DNS_PROBE_FINISHED_NXDOMAIN`)가 나면 대시보드에서 재개한다.
 
@@ -164,6 +172,7 @@
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app), `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:이메일`, 휴대폰 알림용). VAPID 키는 사용자가 bash 터미널에서 `npx web-push generate-vapid-keys`로 만든다(개인키는 대화에 붙여넣지 않음).
 - 휴대폰 알림: 알림 함수가 `npm:web-push`로 `push_subscriptions`의 기기마다 보낸다(제목 RefillMe, 내용은 메일 제목에서 `[RefillMe] ` 뺀 것, 누르면 `/dashboard`). 메일 알림을 껐어도 휴대폰 알림을 켠 사용자는 대상이고, 메일이나 휴대폰 알림 중 하나라도 가면 `last_notified_at`을 기록한다. 응답에 `pushReady`·`pushDevices`·사용자별 `push`(보낸 수)·`pushErrors`가 남는다. 아이폰은 홈 화면에 추가한 앱(iOS 16.4 이상)에서만 켤 수 있다.
+- 알림 받는 사람: 나만 보기 물건은 만든 사람, 함께 쓰는 물건은 같은 집 사람 모두(메일이나 휴대폰 알림 중 하나라도 받는 사람). 함께 쓰는 물건은 그중 가장 이른 알림 시간에 모두에게 한 번에 보내고, 물건마다 `last_notified_at`이 하나라 그날은 다시 안 보낸다.
 - 알림 대상: 메일 알림을 끄지 않았거나 휴대폰 알림을 켠 사용자의, 예시 물건이 아니고(`is_sample = false`), 알림 날짜가 지났고 오늘 아직 보내지 않은(`last_notified_at`이 오늘보다 이전이거나 없는) 물건. 사용자가 고른 시간(`reminder_hour`, 없으면 9시)이 지난 첫 실행에 보낸다(그 시간 실행이 실패해도 다음 정각에 보냄). [샀어요]·[아직 남았어요]를 누를 때까지 매일 보낸다. 보낸 뒤 `last_notified_at`을 오늘(한국 시간)로 기록. 설정을 읽지 못해도 알림은 보내고, 응답의 `settingsError`에 남긴다.
 - Resend는 테스트 발신 주소(`onboarding@resend.dev`)를 쓰고 있어서 Resend 계정 이메일로만 보낼 수 있다.
 - 함수가 암호를 검사하므로 Supabase 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나는 게 정상이다.

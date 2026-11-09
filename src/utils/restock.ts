@@ -5,10 +5,13 @@ export type Purchase = {
   quantity: number
   price?: number | null // 그 구매에서 낸 돈 전체(원). 없으면 null (다음 구매일 계산에는 쓰지 않음)
   created_at?: string // 기록을 넣은 시각. 같은 날 산 기록이 여럿일 때 순서를 정하는 데만 쓴다
+  user_id?: string // 기록한 사람 (우리 집과 함께 쓰는 물건은 다른 사람일 수 있음)
 }
 
 export type ProductWithPurchases = {
   id: string
+  user_id?: string // 만든 사람
+  household_id?: string | null // 값이 있으면 '우리 집과 함께' 쓰는 물건
   name: string
   category: string
   icon: string | null // 사용자가 고른 아이콘 (null = 자동)

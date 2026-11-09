@@ -13,7 +13,7 @@ import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 
 // 지출 통계
-// - 가격을 넣은 구매 기록만 더한다 (예시 물건 제외). 가격 없는 기록 수는 따로 알려준다.
+// - 가격을 넣은 구매 기록만 더한다 (예시 물건 제외, 내가 기록한 것만). 가격 없는 기록 수는 따로 알려준다.
 // - 한 숫자가 핵심인 것(이번 달·월평균·지난달 비교)은 그래프 대신 큰 숫자로.
 // - 월별 지출은 한 가지 색 막대그래프(막대를 누르거나 올리면 금액, [표로 보기]로 숫자 표).
 // - 분류별·물건별은 비슷한 값끼리 비교하기 쉽게 원그래프 대신 순위 막대로.
@@ -76,9 +76,15 @@ export default function StatsPage() {
     }
     const { data, error } = await supabase
       .from('products')
-      .select('id, name, category, icon, is_sample, purchases(purchased_at, quantity, price)')
+      .select('id, name, category, icon, is_sample, purchases(purchased_at, quantity, price, user_id)')
     if (error) setErrorMessage(`구매 기록을 불러오지 못했어요: ${error.message}`)
-    setProducts(((data ?? []) as StatProduct[]).filter((p) => !p.is_sample))
+    // 내가 기록한 구매만 (우리 집과 함께 쓰는 물건의 다른 사람 기록은 그 사람 지출)
+    const myId = userData.user.id
+    setProducts(
+      ((data ?? []) as StatProduct[])
+        .filter((p) => !p.is_sample)
+        .map((p) => ({ ...p, purchases: p.purchases.filter((u) => !u.user_id || u.user_id === myId) }))
+    )
     setLoading(false)
   }, [router])
 

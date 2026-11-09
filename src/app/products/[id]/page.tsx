@@ -21,6 +21,7 @@ import { formatMonthDay } from '@/utils/dday'
 import { formatWon, parsePrice, priceProblem } from '@/utils/money'
 import PriceInput from '@/components/PriceInput'
 import { getPriceInfo } from '@/utils/priceStats'
+import { getMyHousehold, type Household } from '@/utils/household'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -30,6 +31,7 @@ type PurchaseRow = {
   quantity: number
   price: number | null // 낸 돈 전체(원), 없으면 null
   created_at: string
+  user_id: string // 기록한 사람
 }
 
 
@@ -78,6 +80,13 @@ export default function ProductDetailPage() {
   const [ranOutAt, setRanOutAt] = useState<string | null>(null) // [다 썼어요]를 누른 날
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
 
+  // 우리 집과 함께 쓰기
+  const [myId, setMyId] = useState<string | null>(null)
+  const [ownerId, setOwnerId] = useState<string | null>(null) // 물건을 만든 사람
+  const [householdId, setHouseholdId] = useState<string | null>(null) // 이 물건이 함께 쓰는 집
+  const [myHousehold, setMyHousehold] = useState<Household | null>(null) // 내가 들어가 있는 집
+  const isOwner = myId !== null && myId === ownerId
+
   // 구매 기록 고치기·추가하기 (누르면 바로 저장, 아래 [변경 내용 저장]과 따로)
   const [editingId, setEditingId] = useState<string | null>(null) // 고치는 중인 기록
   const [editDate, setEditDate] = useState('')
@@ -106,7 +115,7 @@ export default function ProductDetailPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(id, purchased_at, quantity, price, created_at)'
+        'id, user_id, household_id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(id, purchased_at, quantity, price, created_at, user_id)'
       )
       .eq('id', productId)
       .maybeSingle()
@@ -140,6 +149,11 @@ export default function ProductDetailPage() {
     setRanOutAt(data.ran_out_at)
 
     setPurchases(sortPurchases(data.purchases as PurchaseRow[]))
+    setMyId(userData.user.id)
+    setOwnerId(data.user_id)
+    setHouseholdId(data.household_id)
+    const house = await getMyHousehold(supabase)
+    setMyHousehold(house && house !== 'error' ? house : null)
     setLoading(false)
   }, [productId, router])
 
@@ -147,7 +161,7 @@ export default function ProductDetailPage() {
   const reloadPurchases = async () => {
     const { data, error } = await createClient()
       .from('purchases')
-      .select('id, purchased_at, quantity, price, created_at')
+      .select('id, purchased_at, quantity, price, created_at, user_id')
       .eq('product_id', productId)
     if (error) {
       setHistoryNote({ ok: false, text: `구매 기록을 불러오지 못했어요: ${error.message}` })
@@ -214,6 +228,8 @@ export default function ProductDetailPage() {
         purchase_url: purchaseUrl.trim() || null,
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
+        // 함께 쓰기는 만든 사람만 바꿀 수 있다 (같은 집 사람이 저장할 때는 보내지 않음)
+        ...(isOwner ? { household_id: householdId } : {}),
       })
       .eq('id', productId)
 
@@ -474,6 +490,42 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
+          {/* 우리 집과 함께 쓰기: 만든 사람은 고를 수 있고, 같은 집 사람에게는 안내만 */}
+          {householdId && !isOwner ? (
+            <div className="flex flex-col gap-2 md:col-span-2">
+              <FieldLabel label="누구와 쓰나요?" />
+              <p className="rounded-lg bg-mist px-4 py-3 text-sm">
+                🏠 함께 쓰는 물건이에요 · {myHousehold?.name ?? '우리 집'}. 만든 사람:{' '}
+                <b>{myHousehold?.members.find((m) => m.user_id === ownerId)?.display_name ?? '같은 집 사람'}</b>
+              </p>
+            </div>
+          ) : (
+            isOwner &&
+            myHousehold && (
+              <div className="flex flex-col gap-2 md:col-span-2">
+                <FieldLabel label="누구와 쓰나요?" hint="저장하면 바뀌어요" />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHouseholdId(null)}
+                    aria-pressed={!householdId}
+                    className={`rounded-full px-4 py-2 text-sm ${choiceClass(!householdId)}`}
+                  >
+                    🙋 나만 보기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHouseholdId(myHousehold.id)}
+                    aria-pressed={!!householdId}
+                    className={`rounded-full px-4 py-2 text-sm ${choiceClass(!!householdId)}`}
+                  >
+                    🏠 함께 쓰기 · {myHousehold.name}
+                  </button>
+                </div>
+              </div>
+            )
+          )}
+
           <PhotoPicker
             photoUrl={photoUrl}
             onPick={(blob) => {
@@ -644,6 +696,10 @@ export default function ProductDetailPage() {
                     {formatFullDate(p.purchased_at)}
                     <span className="ml-2 text-ink/50">
                       {p.quantity}개{p.price !== null && ` · ${formatWon(p.price)}`}
+                      {/* 함께 쓰는 물건은 다른 사람이 산 기록에 이름을 붙임 */}
+                      {householdId && p.user_id !== myId && (
+                        <> · {myHousehold?.members.find((m) => m.user_id === p.user_id)?.display_name ?? '같은 집 사람'}</>
+                      )}
                     </span>
                   </span>
                   <span className="flex shrink-0 gap-1">
@@ -671,19 +727,25 @@ export default function ProductDetailPage() {
           <p className="text-sm text-ink/50">오늘 새로 산 것은 대시보드의 [샀어요]로도 기록할 수 있어요.</p>
         </section>
 
-        {/* 물건 삭제 */}
-        <section className={`${cardClass} flex flex-wrap items-center justify-between gap-3`}>
-          <div>
-            <p className="font-semibold">이 물건 삭제</p>
-            <p className="text-sm text-ink/50">구매 기록과 사진도 함께 지워져요.</p>
-          </div>
-          <button
-            onClick={handleDeleteProduct}
-            className="rounded-full border border-out/40 px-5 py-2 text-sm font-medium text-out hover:bg-out/10"
-          >
-            삭제하기
-          </button>
-        </section>
+        {/* 물건 삭제: 만든 사람만 */}
+        {isOwner ? (
+          <section className={`${cardClass} flex flex-wrap items-center justify-between gap-3`}>
+            <div>
+              <p className="font-semibold">이 물건 삭제</p>
+              <p className="text-sm text-ink/50">
+                구매 기록과 사진도 함께 지워져요.{householdId && ' 같은 집 사람에게서도 사라져요.'}
+              </p>
+            </div>
+            <button
+              onClick={handleDeleteProduct}
+              className="rounded-full border border-out/40 px-5 py-2 text-sm font-medium text-out hover:bg-out/10"
+            >
+              삭제하기
+            </button>
+          </section>
+        ) : (
+          <p className="text-center text-sm text-ink/50">함께 쓰는 물건은 만든 사람만 삭제할 수 있어요.</p>
+        )}
       </main>
 
       {/* 아래 고정 저장 버튼: 휴대폰은 꽉 차게, 넓은 화면은 오른쪽 */}

@@ -71,13 +71,21 @@ export default function NewProductPage() {
   const [match, setMatch] = useState<ExistingProduct | null>(null) // 채운 물건과 이름이 비슷한 기존 물건
   const [useExisting, setUseExisting] = useState(false) // true면 새 물건 대신 match에 구매 기록만 추가
   const [sourceImage, setSourceImage] = useState<string | null>(null)
+  const [householdName, setHouseholdName] = useState<string | null>(null) // 들어가 있는 '우리 집' 이름 (없으면 null)
+  const [shared, setShared] = useState(false) // 우리 집과 함께 쓰기
 
   useEffect(() => {
-    createClient()
+    const supabase = createClient()
+    supabase
       .from('products')
       .select('id, name')
       .eq('is_sample', false)
       .then(({ data }) => setExisting(data ?? []))
+    supabase
+      .from('households')
+      .select('name')
+      .maybeSingle()
+      .then(({ data }) => setHouseholdName((data?.name as string | undefined) ?? null))
   }, [])
 
   // 입력 중인 값으로 다음 구매 예상일 미리 계산
@@ -246,6 +254,7 @@ export default function NewProductPage() {
         quantity,
         purchased_at: purchasedAt,
         price,
+        shared: householdName !== null && shared,
       },
     ])
 
@@ -454,6 +463,31 @@ export default function NewProductPage() {
             onPick={setPhoto}
             onRemove={() => setPhoto(null)}
           />
+
+          {/* 우리 집에 들어가 있을 때만: 나만 보기 / 함께 쓰기 */}
+          {householdName && (
+            <div className="flex flex-col gap-2 md:col-span-2">
+              <FieldLabel label="누구와 쓰나요?" hint="함께 쓰면 같은 집 사람도 보고 기록할 수 있어요" />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShared(false)}
+                  aria-pressed={!shared}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(!shared)}`}
+                >
+                  🙋 나만 보기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShared(true)}
+                  aria-pressed={shared}
+                  className={`rounded-full px-4 py-2 text-sm ${choiceClass(shared)}`}
+                >
+                  🏠 함께 쓰기 · {householdName}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="md:col-span-2">
             <IconPicker
