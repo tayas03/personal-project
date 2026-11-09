@@ -48,6 +48,7 @@
 | `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + [+ 담기]로 담은 물건 체크리스트, 체크하면 개수·낸 돈 칸, [체크한 N개 샀어요]로 `register_products`(`product_id`) 한 번에 기록, [📋 목록 복사]. 살 물건은 구매처(`storeName`)별로 묶어 보여주고, 14일 안에 다 쓸 물건은 "같이 사 두면 좋은 물건"으로 따로 보여줌. 체크·담은 물건은 `localStorage` `refillme-shopping-사용자ID`에만(브라우저 저장 실패해도 동작). 휴대폰은 대시보드 카드(넓은 화면은 같이 사면 좋은 물건이 있을 때만 카드), 넓은 화면은 `TopNav` [장보기] 탭 |
 | `src/utils/bundle.ts` | 같이 사면 좋은 물건: `BUNDLE_DAYS`(14), `isBundleCandidate`(곧 사야 해요는 아니고 14일 안에 다 씀), `storeName`(구매처 주소 → 쿠팡·네이버·올리브영 등, 모르면 주소 이름) |
 | `src/utils/dday.ts` | `dDayText`·`remainingText`·`formatMonthDay`·`levelColor`·`badgeStyle`·`Schedule` (대시보드·장보기 공용, 알림 메일에도 같은 글자) |
+| `src/app/stats/page.tsx` | 지출 통계(가격 있는 기록만, 예시 물건 제외). 큰 숫자 3개(이번 달·6개월 월평균·지난달 비교), 월별 지출 한 색 막대그래프(최근 6개월, 막대 누르면 금액 말풍선, 기본은 이번 달, [표로 보기]), 기간 [이번 달/3개월/6개월] → 분류별 지출·많이 쓴 물건 상위 5개 순위 막대(`RankBar`). 원그래프 쓰지 않음. 대시보드 지출 카드의 [지출 통계 보기 →]와 `TopNav` [통계] 탭으로 들어옴 |
 | `src/app/products/bulk/page.tsx` | 여러 개 한 번에 등록. 줄마다 이름·분류·사용 기간·개수·산 날짜·낸 돈(휴대폰 위아래, 태블릿·좁은 노트북 `md` 2열, 넓은 노트북 `xl` 한 줄 표 `TABLE_COLS`, 폭은 `wideWidth`), 체크한 줄만 `register_products`로 저장. 저장 후 `/dashboard?saved=N` |
 | `src/app/products/new/page.tsx` | 물건 등록 (위쪽에 "자주 사는 물건" 칩, 그 아래 접힌 "구매 내역으로 채우기": 1개면 칸 채우기, 여러 개면 "읽은 물건"에서 하나 고르기, 비슷한 기존 물건이면 [기존 물건에 샀어요 기록 추가]로 `product_id` 저장). 휴대폰은 [←] 헤더 + 미리보기 카드, `md` 이상은 청록 헤더(TopNav) 가운데 미리보기 + 입력 칸 2열 |
 | `src/app/products/[id]/page.tsx` | 물건 정보 수정, 구매 기록 카드 위 1개 가격 요약(지난번·가장 쌀 때·평균), 구매 기록 [고치기]·[+ 지난 구매 추가]·[삭제](누르면 바로 저장, `purchaseProblem`으로 오늘 이후 날짜·개수 1~99 확인, 저장 후 `reloadPurchases`로 기록만 다시 읽음), 물건 삭제. 화면 배치는 등록 화면과 같은 규칙(휴대폰 한 줄, `md` 이상 헤더 미리보기 + 2열) |
@@ -59,7 +60,7 @@
 | `src/utils/productEmoji.ts` | 물건 이름으로 이모지 자동 선택, `ICON_CHOICES` |
 | `src/utils/quickProducts.ts` | "자주 사는 물건" 칩 목록 `QUICK_PRODUCTS`. 칩을 고칠 때는 이 파일만 바꾼다. `category`는 등록 화면의 분류 다섯 가지 중 하나 |
 | `src/components/IconPicker.tsx` | 아이콘 직접 고르기 |
-| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치와 알림 시간 고르기, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
+| `src/components/TopNav.tsx` | 청록 헤더 안의 위쪽 메뉴. 휴대폰은 로고 + [⋯], `md` 이상은 로고 + 탭(대시보드·장보기·통계·물건 등록, 밑줄) + [내 계정]. 계정 메뉴(이메일, 메일 알림 받기 스위치와 알림 시간 고르기, 예시 물건 넣기/지우기, 로그아웃)를 직접 처리. 메뉴를 열 때마다 예시 물건 개수와 메일 알림 설정을 읽는다. `onSamplesChange`를 넘기면 예시 물건 변경 뒤 그 함수를, 안 넘기면 `/dashboard`로 이동 |
 | `src/utils/ui.ts` | 공통 스타일. `pageWidth`·`wideWidth`(화면 내용 폭). `choiceClass(selected)`: 선택된 칩·알약 버튼·타일은 연한 청록 배경 + 청록 테두리. `cardClass`(흰 카드), `inputClass`(입력 칸) |
 | `src/components/FieldLabel.tsx` | 입력 칸 라벨 + 옆 회색 짧은 설명 |
 | `src/components/Wave.tsx` | 청록 헤더 아래 물결 |

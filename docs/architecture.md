@@ -55,6 +55,7 @@ flowchart LR
 | `src/app/auth/callback/route.ts` | Google 로그인 후 세션 저장 |
 | `src/app/dashboard/page.tsx` | 대시보드 |
 | `src/app/shopping/page.tsx` | 장보기 목록. 곧 사야 하는 물건 + 직접 담은 물건 체크리스트, 체크한 물건을 `register_products`(`product_id`)로 한 번에 구매 기록. 체크·담은 물건·개수·낸 돈은 `localStorage`(`refillme-shopping-사용자ID`)에만 저장 |
+| `src/app/stats/page.tsx` | 지출 통계. 가격 있는 구매 기록을 월별·분류별·물건별로 더함(예시 물건 제외). 그래프 라이브러리 없이 HTML/CSS 막대 |
 | `src/utils/priceStats.ts` | 1개 가격(낸 돈 ÷ 개수) 기준 지난번·가장 쌀 때·평균 계산과 비교 문구. `src/components/PriceHint.tsx`가 [샀어요] 입력 창·장보기 목록에서 보여준다 |
 | `src/utils/bundle.ts` | 같이 사면 좋은 물건(곧 사야 해요는 아니고 14일 안에 다 씀)과 구매처 주소 → 쇼핑몰 이름 |
 | `src/utils/dday.ts` | D-day 글자, 남은 양 문구, 게이지·배지 색 (대시보드·장보기 공용) |

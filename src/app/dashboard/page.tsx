@@ -558,6 +558,9 @@ function SpendingCard({ spending }: { spending: Spending }) {
           {compare && ` · ${compare}`}
         </span>
         {unpriced > 0 && <span className="text-ink/50">가격을 넣지 않은 기록 {unpriced}건은 빠졌어요</span>}
+        <Link href="/stats" className="font-semibold text-tide underline-offset-4 hover:underline">
+          지출 통계 보기 →
+        </Link>
       </div>
     </section>
   )
