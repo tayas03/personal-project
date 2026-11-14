@@ -92,6 +92,9 @@
 | `src/utils/push.ts` | 휴대폰 알림 켜기·끄기(`enablePush`: 허용 요청 → 구독 → `push_subscriptions` upsert, `disablePush`), 상태(`getPushState`: 미설정·미지원·아이폰은 홈 화면 앱 필요·막힘·켬·끔), `showTestNotification`. 공개키 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` |
 | `src/components/PushToggle.tsx` | 계정 메뉴 "휴대폰 알림 받기" 스위치(이 기기에만) + [테스트 알림 보내기] |
 | `supabase/sql/push_subscriptions.sql` | 알림 주소 테이블·RLS 정책 SQL 사본 |
+| `supabase/sql/security_fix_1.sql` | 보안 고치기 1: 구매 기록의 물건·산 사람 고정(`lock_purchase_owner`), 물건 사진은 내 폴더 것만(`check_product_image_path`) |
+| `supabase/sql/security_test_1.sql` | 보안 시험 1: SQL Editor에서 로그인한 사람처럼 바꾸기를 시도하고 막히는지 표로 보여줌 (데이터는 되돌림) |
+| `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
 | `src/components/ProductThumb.tsx` | 사진이 있으면 사진, 없으면 아이콘. 대시보드 카드와 미리보기 카드에서 사용 |
@@ -125,6 +128,7 @@
 - 저장할 때는 `supabase.auth.getUser()`로 로그인을 확인하고 `user_id`를 명시해서 넣는다.
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
 - 우리 집(2026-11-09, `household.sql`): 기존 "본인 데이터" 정책은 그대로 두고 함께 쓰는 물건 정책을 더했다. 같은 집 사람은 함께 쓰는 물건을 보고·고치고(공유 해제 불가), 그 물건의 구매 기록을 보고·추가·고치기·삭제할 수 있다. 구매 기록 조회는 "볼 수 있는 물건의 기록". 사진도 같은 집 사람이 볼 수 있다(storage select 정책). 물건 삭제와 함께 쓰기 바꾸기는 만든 사람만(화면에서도 막음). 트리거 `check_product_household`: 물건 주인 변경 금지, 만든 사람이 속한 집에만 넣기. 집에서 나가면 내가 만든 함께 쓰는 물건은 나만 보기로, 마지막 사람이 나가면 집 삭제. `my_household_id()`는 정책용 security definer 함수
+- 보안 트리거(2026-11-14, `security_fix_1.sql`): 구매 기록은 만들어진 뒤 `product_id`·`user_id`를 바꿀 수 없다. 물건 `image_path`는 새로 넣거나 바꿀 때 `auth.uid()/uuid.jpg` 형식이어야 한다(관리자는 검사 안 함). 사진 경로 규칙을 바꾸면 이 트리거도 바꿔야 한다
 - 캘린더: `calendar_products(feed_token uuid)`는 security definer라 RLS를 거치지 않고, 토큰이 맞는 사람의 물건(예시 제외)과 구매 기록(날짜·개수만)을 JSON으로 돌려준다. anon도 실행 가능(캘린더 앱은 로그인 못 함). 토큰이 곧 비밀이라 [주소 새로 만들기]로 바꿀 수 있다. 사본은 `supabase/sql/calendar.sql`
 - 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 새 물건 품목의 `shared`가 true면 `household_id = my_household_id()`. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
@@ -214,18 +218,21 @@
 | 맥에서 [테스트 알림 보내기]를 눌러도 아무것도 안 뜸(오류 창도 없음) | 맥 시스템 설정 → 알림 → Google Chrome 알림 허용·스타일, 집중 모드 확인 |
 | 배포 사이트가 예전 화면 | 커밋만 하고 `git push`를 안 함 (`git status -sb`에 `[ahead N]`) |
 
-## 앞으로 할 일
+## 지금 하는 일: 8주차 강의 기준 마무리 (2026-11-13~)
 
-- [x] 알림 함수 코드를 저장소에 보관 (`supabase/functions/send-reminders/index.ts`)
-- [x] `docs/` 문서를 현재 구현에 맞게 갱신 (초안은 `docs/archive/`로 이동)
-- [ ] AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용
-- [x] 물건 사진 직접 올리기(Supabase Storage)
-- [ ] Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송). 도메인을 사야 해서 2026-11-08에 하지 않기로 함. 그때까지 알림 메일은 Resend 계정 이메일로만 간다. 하게 되면: 도메인 구입 → Resend Domains에 추가 → DNS 값 입력 → 알림 함수 `from`을 `RefillMe <noreply@도메인>`으로 바꾸고 배포
-- [x] 아이폰 홈 화면 앱에서 로그인 흐름 점검 (2026-11-07, 잘 됨)
-- [x] 물건 등록을 데이터베이스 함수 하나로 처리해서 중간 실패 완전히 막기 (`register_products`, 등록·여러 개 등록 화면이 사용)
-- [x] 구매 내역으로 목록 미리 채우기 (베타): 영수증 사진, 주문 내역 캡처, 주문 내역 글자 붙여넣기 → 여러 개 등록 화면 목록 채우기
-- [ ] 실제 영수증·주문 캡처·붙여넣기로 정확도 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기
-- [x] `refill-me` 폴더 삭제 (안에 있던 빈 `.env.local`과 함께 지움)
-- [x] 2026-11-09 추가 기능 (모두 배포·확인): 장보기 목록, 가격 기억과 비교, 재고를 쌓는 다음 구매일 계산, 같이 사면 좋은 물건 묶기, [다 썼어요], 지출 통계, 휴대폰 알림(웹 푸시), 캘린더 연결, 우리 집(함께 쓰기)
+- **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
+- 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
+- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6 → 9 → 13 → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
+
+## 나중에 할 일 (지금은 하지 않음)
+
+- AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함
+- Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송). 도메인을 사야 해서 2026-11-08에 하지 않기로 함. 그때까지 알림 메일은 Resend 계정 이메일로만 간다(휴대폰 알림은 모든 사용자에게 감). 하게 되면: 도메인 구입 → Resend Domains에 추가 → DNS 값 입력 → 알림 함수 `from`을 `RefillMe <noreply@도메인>`으로 바꾸고 배포
+- 실제 영수증·주문 캡처·붙여넣기로 정확도를 더 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기 (시험 결과 표는 마무리 3단계에서 남김)
+
+## 완료한 일
+
+- 알림 함수 코드 저장소 보관, `docs/` 현재 구현 기준으로 정리(초안은 `docs/archive/`), 물건 사진(Storage), 아이폰 홈 화면 앱 로그인 점검, `register_products`로 등록 한 번에 저장, 구매 내역으로 목록 채우기(베타), `refill-me` 폴더 삭제
+- 2026-11-09: 장보기 목록, 가격 기억과 비교, 재고를 쌓는 다음 구매일 계산, 같이 사면 좋은 물건 묶기, [다 썼어요], 지출 통계, 휴대폰 알림(웹 푸시), 캘린더 연결, 우리 집(함께 쓰기)
 
 쿠팡·네이버쇼핑 주문 내역 자동 가져오기는 공개 API가 없고 페이지를 긁어오는 방식은 약관 문제가 있어 하지 않기로 했다. 쇼핑몰은 사용자가 저장한 상품 링크로만 연결한다.
