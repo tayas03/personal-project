@@ -4,7 +4,9 @@
 
 🔗 **[데모 열기](https://refillme.vercel.app)** · 📘 [설치 가이드](INSTALL.md) · 📂 [문서 모음](#-문서)
 
-![대시보드: 곧 사야 할 물건 카드(남은 날, 남은 양 게이지, 샀어요·아직 남았어요·다 썼어요)](docs/images/dashboard.png)
+| 첫 화면 | 대시보드 (예시 물건) |
+| --- | --- |
+| ![첫 화면: 떨어지기 전에, 다시 살 때를 알려드려요 · Google로 계속하기](docs/images/login.png) | ![대시보드: 곧 사야 할 물건 카드(남은 날, 남은 양 게이지, 샀어요·아직 남았어요·다 썼어요)](docs/images/dashboard.png) |
 
 ---
 
