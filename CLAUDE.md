@@ -100,6 +100,8 @@
 | `supabase/sql/security_fix_3.sql` · `security_test_3.sql` | 보안 고치기 3: 초대 코드 시도 제한(1시간 10번)·기한(7일)·households는 이름만 직접 수정, 시험 |
 | `src/utils/errors.ts` | 오류를 쉬운 문구로: `friendlyError('무엇을 못 했는지.', error)`, `errorReason(error)`. 원본은 브라우저 콘솔에만. 화면에 `error.message`를 직접 쓰지 않는다. 새 제약 조건을 만들면 `KNOWN`에 문구를 더한다 |
 | `src/utils/inputRules.ts` | 입력 규칙(이름 50자, 사용 기간 1~3650, 알림 0~365, 개수 1~999, 날짜 2000-01-01~오늘, 구매처 http(s))과 검사 함수 `productProblem`·`purchaseDateQuantityProblem`·`normalizeUrl`. 데이터베이스 제약 조건과 같은 범위 |
+| `tests/` | 자동 시험(`npm test`, Node 내장 `node:test`, Node 22.18 이상): `cases.ts`(계산 시험 표), `restock.test.ts`, `reminder-same.test.ts`(알림 함수 계산이 웹사이트와 같은지), `errors.test.ts`, `purchase-import.test.ts`. `tsconfig.json`의 `exclude`에 `tests`(시험 파일은 `.ts` 확장자로 불러와서) |
+| `docs/quality-test.md` | 3단계 품질 확인: 계산 시험 표와 결과, 알림 함수 비교, 일부러 망가뜨려 본 결과, 구매 내역 읽기 시험 |
 | `docs/operations.md` | 운영 메모: 로그 보는 곳, 증상별 먼저 볼 곳, 되돌리기(Instant Rollback, `git revert`), 일시정지, 백업(`pg_dump`), 실패 알아차리기, 키 관리 |
 | `supabase/sql/ops_check.sql` | 운영 점검(읽기만): Cron 7일 실행 결과, 함수 응답 코드·마지막 시각, 메일·휴대폰 알림 실패 수. 주 1회 실행 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
@@ -208,7 +210,7 @@
 
 ## 배포 순서
 
-1. 개발 서버를 끄고 `npm run build`가 통과하는지 확인
+1. 개발 서버를 끄고 `npm test`와 `npm run build`가 통과하는지 확인
 2. 개발 서버 다시 켜기
 3. `git add .` → `git commit -m "..."` → `git push`
 4. Vercel이 자동 배포. Deployments에서 Ready 확인
@@ -234,6 +236,7 @@
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
 - 1단계 완료(2026-11-14): 위험 항목 3·6·9·10·13·14를 고쳤다. **계정 두 개로 하는 직접 확인은 사용자가 미뤄서 아직 안 했다** → 6단계 최종 점검 때 같이 한다(`docs/security-check.md`의 "직접 확인" 표).
+- 3단계(2026-11-14): `npm test` 48개 통과. `restock.ts`나 알림 함수의 계산을 고치면 `npm test`를 돌린다. 한쪽만 고치면 `reminder-same.test.ts`가 실패한다. 알림 함수에서 계산 부분은 `const DAY_MS`부터 `function escapeHtml` 앞까지로 잘라 시험하니, 그 순서를 바꾸지 않는다.
 - 2단계(2026-11-14): `docs/operations.md`, `supabase/sql/ops_check.sql`, `.gitignore`에 `/backups/`·`*.dump`. 보안 점검 19·20번은 이 문서로 해결.
 - 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14(완료), 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
