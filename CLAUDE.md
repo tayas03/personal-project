@@ -100,6 +100,8 @@
 | `supabase/sql/security_fix_3.sql` · `security_test_3.sql` | 보안 고치기 3: 초대 코드 시도 제한(1시간 10번)·기한(7일)·households는 이름만 직접 수정, 시험 |
 | `src/utils/errors.ts` | 오류를 쉬운 문구로: `friendlyError('무엇을 못 했는지.', error)`, `errorReason(error)`. 원본은 브라우저 콘솔에만. 화면에 `error.message`를 직접 쓰지 않는다. 새 제약 조건을 만들면 `KNOWN`에 문구를 더한다 |
 | `src/utils/inputRules.ts` | 입력 규칙(이름 50자, 사용 기간 1~3650, 알림 0~365, 개수 1~999, 날짜 2000-01-01~오늘, 구매처 http(s))과 검사 함수 `productProblem`·`purchaseDateQuantityProblem`·`normalizeUrl`. 데이터베이스 제약 조건과 같은 범위 |
+| `docs/operations.md` | 운영 메모: 로그 보는 곳, 증상별 먼저 볼 곳, 되돌리기(Instant Rollback, `git revert`), 일시정지, 백업(`pg_dump`), 실패 알아차리기, 키 관리 |
+| `supabase/sql/ops_check.sql` | 운영 점검(읽기만): Cron 7일 실행 결과, 함수 응답 코드·마지막 시각, 메일·휴대폰 알림 실패 수. 주 1회 실행 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
@@ -180,6 +182,7 @@
 - Edge Function: 화면 표시 이름은 `send-reminders`, 실제 주소(slug)는 `rapid-service`. 코드 사본은 `supabase/functions/send-reminders/index.ts`에 있다. 실제로 돌아가는 건 Supabase 대시보드에 배포된 코드라서, 이 파일을 고치면 사용자가 대시보드 Code 탭에 붙여넣고 Deploy해야 반영된다. 대시보드에서 고쳤다면 이 파일도 맞춘다.
 - 이 함수는 Deno에서 돌아가서 웹사이트 검사 대상이 아니다. `tsconfig.json`의 `exclude`와 `eslint.config.mjs`의 `ignores`에 `supabase`를 넣어 두었다. 빼면 `npm run build`가 실패한다.
 - Cron `daily-reminders`: `0 * * * *`(매시 정각)에 POST, 헤더 `x-cron-secret`. 이름은 그대로지만 2026-11-07부터 매시 실행(전에는 `0 0 * * *` 하루 1번). 응답 대기 시간 `timeout_milliseconds := 30000`(30초). 기본 5초로는 함수가 끝나기 전에 끊겨 메일이 안 갔다(2026-11-07에 SQL `cron.alter_job`으로 바꿈, 대시보드 Cron 화면은 5초까지만 설정 가능).
+- 한 번에 점검: `supabase/sql/ops_check.sql` (보는 법은 `docs/operations.md`)
 - Cron 실행 결과 확인: SQL Editor에서 `select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 3;`
 - 함수는 `CRON_SECRET`과 헤더가 같을 때만 실행한다. JWT 검사는 꺼져 있다.
 - Secrets: `RESEND_API_KEY`, `CRON_SECRET`, `APP_URL`(https://refillme.vercel.app), `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`·`VAPID_SUBJECT`(`mailto:이메일`, 휴대폰 알림용). VAPID 키는 사용자가 bash 터미널에서 `npx web-push generate-vapid-keys`로 만든다(개인키는 대화에 붙여넣지 않음).
@@ -231,6 +234,7 @@
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
 - 1단계 완료(2026-11-14): 위험 항목 3·6·9·10·13·14를 고쳤다. **계정 두 개로 하는 직접 확인은 사용자가 미뤄서 아직 안 했다** → 6단계 최종 점검 때 같이 한다(`docs/security-check.md`의 "직접 확인" 표).
+- 2단계(2026-11-14): `docs/operations.md`, `supabase/sql/ops_check.sql`, `.gitignore`에 `/backups/`·`*.dump`. 보안 점검 19·20번은 이 문서로 해결.
 - 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14(완료), 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
 ## 나중에 할 일 (지금은 하지 않음)
@@ -238,6 +242,8 @@
 - AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함
 - Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송). 도메인을 사야 해서 2026-11-08에 하지 않기로 함. 그때까지 알림 메일은 Resend 계정 이메일로만 간다(휴대폰 알림은 모든 사용자에게 감). 하게 되면: 도메인 구입 → Resend Domains에 추가 → DNS 값 입력 → 알림 함수 `from`을 `RefillMe <noreply@도메인>`으로 바꾸고 배포
 - 실제 영수증·주문 캡처·붙여넣기로 정확도를 더 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기 (시험 결과 표는 마무리 3단계에서 남김)
+
+- 실패 자동 알림: 알림 함수·Cron이 실패하면 메일이나 휴대폰으로 알려 주기 (지금은 `ops_check.sql`을 주 1회 직접 실행)
 
 ## 완료한 일
 

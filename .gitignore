@@ -42,3 +42,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 데이터베이스 내보내기 (개인정보 포함, 커밋 금지)
+/backups/
+*.dump
