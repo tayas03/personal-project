@@ -111,7 +111,7 @@ flowchart LR
 
 ## 데이터 구조와 보안
 
-데이터는 물건(`products`)과 구매 기록(`purchases`) 두 테이블에 저장한다. 다음 구매일은 저장하지 않고 볼 때마다 계산한다. 그래서 기록과 예측이 어긋날 일이 없다. 테이블은 Supabase SQL Editor에서 직접 만들었고, 저장소에 마이그레이션 파일은 없다.
+데이터는 물건(`products`)과 구매 기록(`purchases`) 두 테이블에 저장한다. 다음 구매일은 저장하지 않고 볼 때마다 계산한다. 그래서 기록과 예측이 어긋날 일이 없다. 테이블은 Supabase SQL Editor에서 직접 만들었다. 새로 설치할 때는 전체 구조를 모은 `supabase/schema.sql`을 한 번에 실행한다(운영 DB와 같은지 2026-11-14에 확인).
 
 | 테이블 | 칸 | 설명 |
 | --- | --- | --- |
@@ -130,13 +130,17 @@ flowchart LR
 | purchases | `id`, `product_id`, `user_id` | 기록 번호, 어떤 물건인지, 주인 |
 | purchases | `purchased_at`, `quantity`, `price` | 산 날짜, 산 개수, 낸 돈 전체(원, 선택, 0~1억) |
 | purchases | `created_at` | 만든 시각 |
-| households | `id`, `name`, `invite_code` | 우리 집 (이름, 6자리 초대 코드) |
+| households | `id`, `name`, `invite_code` | 우리 집 (이름 1~20자, 6자리 초대 코드) |
+| households | `invite_expires_at` | 초대 코드 기한 (만든 뒤 7일, [코드 새로 만들기]로 다시 7일) |
+| household_join_attempts | `user_id`, `attempted_at` | 틀린 초대 코드 기록 (1시간에 10번 틀리면 막음, 함수만 읽고 씀) |
 | household_members | `user_id`, `household_id`, `display_name` | 집 사람 (한 사람은 집 하나에만) |
 | products | `household_id` | 함께 쓰는 집 (null이면 나만 보기) |
 | push_subscriptions | `user_id`, `endpoint`, `p256dh`, `auth` | 휴대폰 알림을 켠 기기마다 한 줄 (알림 주소와 암호화 열쇠) |
 | user_settings | `user_id` | 주인 (기본키, 한 사람당 한 줄, 계정 삭제 시 함께 삭제) |
 | user_settings | `calendar_token` | 캘린더 구독 주소용 비밀 토큰 (사람마다 다름, 새로 만들 수 있음) |
 | user_settings | `email_reminders`, `reminder_hour`, `updated_at` | 메일 알림 받기(기본 true), 받을 시간(한국 시간 0~23, 기본 9), 바꾼 시각 |
+
+입력 규칙은 데이터베이스도 검사한다(제약 조건, `security_fix_2.sql`): 물건 이름 1~50자, 사용 기간 1~3650일, 알림 시점 0~365일, 구매처 링크는 `http(s)://`만(앞부분이 없으면 `https://`를 붙임), 구매 개수 1~999, 산 날짜 2000-01-01~오늘(한국 시간). 화면 검사(`src/utils/inputRules.ts`)도 같은 범위를 쓴다.
 
 물건을 지우면 그 물건의 구매 기록도 함께 지워진다(`on delete cascade`). 우리 집과 함께 쓰는 물건은 같은 집 사람도 보고 기록할 수 있다(`household.sql`의 추가 정책). 지출(대시보드 카드, 통계)은 내가 기록한 구매만 더한다. 로그인할 때 자동으로 만들어지는 `profiles` 테이블은 그대로 두었다. 설정은 `profiles` 대신 `user_settings`에 둔다. 줄이 없으면 기본값(메일 알림 받기)이고, 계정 메뉴에서 처음 바꿀 때 upsert로 줄이 생긴다. RLS 정책은 본인 줄 조회·추가·수정이고, SQL 사본은 `supabase/sql/user_settings.sql`이다.
 
@@ -189,9 +193,14 @@ flowchart LR
 
 ### 보안
 
-- 두 테이블 모두 행 단위 보안(RLS)을 켜고, 로그인한 본인 데이터만 조회·추가·수정·삭제할 수 있게 정책을 두었다(테이블마다 4개, 모두 8개). 구매 기록은 본인 물건에만 추가할 수 있다.
+- 모든 테이블(8개)에 행 단위 보안(RLS)을 켰다. 물건·구매 기록은 로그인한 본인 데이터만 조회·추가·수정·삭제할 수 있다(테이블마다 4개). 구매 기록은 본인 물건(또는 함께 쓰는 물건)에만 추가할 수 있다.
 - 웹사이트는 공개해도 되는 Publishable key만 쓴다. 이 키로는 RLS를 넘을 수 없다.
 - 알림 함수는 여러 사용자의 데이터를 읽어야 해서 관리자 권한 키(service role)를 쓴다. 이 키는 Supabase 함수 안에서만 쓰이고 웹사이트에는 없다.
+- 함께 쓰기 정책(`household.sql`)을 더해 같은 집 사람은 함께 쓰는 물건과 그 구매 기록·사진을 볼 수 있다. 물건 삭제와 공유 바꾸기는 만든 사람만.
+- 보안 트리거(`security_fix_1.sql`): 구매 기록은 만든 뒤 물건과 산 사람을 바꿀 수 없다(`lock_purchase_owner`). 물건 사진 경로는 내 폴더의 사진만 넣을 수 있다(`check_product_image_path`). 물건 주인은 바꿀 수 없고 내가 속한 집에만 넣을 수 있다(`check_product_household`).
+- 초대 코드 남용 방지(`security_fix_3.sql`): 1시간에 10번 틀리면 막고, 코드는 7일 동안만 쓸 수 있다. 집 정보는 이름만 직접 고칠 수 있다(열 권한).
+- 화면에는 원본 오류 대신 쉬운 문구만 보여 주고(`src/utils/errors.ts`), 원본은 브라우저 콘솔에만 남긴다.
+- 점검 판정 표와 고친 기록, 시험 결과는 `docs/security-check.md`.
 - 알림 함수는 JWT 검사를 끄는 대신, 요청 헤더 `x-cron-secret`이 저장해 둔 `CRON_SECRET`과 같을 때만 실행한다. 그래서 대시보드의 Test 버튼으로 실행하면 `unauthorized`가 나오는 게 정상이다.
 
 비밀 값은 저장소에 넣지 않는다. 보관 위치는 다음과 같다.
@@ -203,12 +212,15 @@ flowchart LR
 | `RESEND_API_KEY` | Supabase Edge Function Secrets | 메일 발송 |
 | `CRON_SECRET` | Supabase Edge Function Secrets, Cron 요청 헤더 | 예약 작업만 알림 함수 실행 |
 | `APP_URL` | Supabase Edge Function Secrets | 메일 속 대시보드 링크 |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Supabase Edge Function Secrets (공개키는 Vercel `NEXT_PUBLIC_VAPID_PUBLIC_KEY`에도) | 휴대폰 알림(웹 푸시) |
+
+다시 만드는 위치와 바꿀 때 주의할 점은 `docs/operations.md`의 "키 관리".
 
 `.env.local`은 `.gitignore`의 `.env*` 규칙으로 GitHub에 올라가지 않는다.
 
 ## 계산 규칙
 
-계산은 `src/utils/restock.ts`와 알림 함수가 똑같은 규칙을 쓴다. 한쪽을 바꾸면 다른 쪽도 같이 바꿔야 한다.
+계산은 `src/utils/restock.ts`와 알림 함수가 똑같은 규칙을 쓴다. 한쪽을 바꾸면 다른 쪽도 같이 바꿔야 한다. 둘이 같은지는 `npm test`(`tests/reminder-same.test.ts`)가 확인하고, 규칙별 시험 표는 `docs/quality-test.md`에 있다.
 
 **같은 날 산 기록**
 
