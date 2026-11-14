@@ -9,9 +9,9 @@ import { friendlyError } from '@/utils/errors'
 const SHELF = ['🧻', '🧴', '💊', '🫧']
 
 const FEATURES = [
-  { emoji: '📅', text: '산 날짜만 기록하면 다음에 살 날을 계산해요' },
-  { emoji: '🔁', text: '다시 살수록 내 사용 주기에 맞춰 정확해져요' },
-  { emoji: '📬', text: '살 때가 되면 아침에 메일로 알려드려요' },
+  { emoji: '📅', text: '산 날짜와 개수만 기록하면 다 쓰는 날을 계산해요' },
+  { emoji: '📦', text: '더 사면 재고처럼 쌓여서 다음에 살 날이 늦춰져요' },
+  { emoji: '📬', text: '정한 시간에 메일과 휴대폰으로 알려드려요' },
 ]
 
 export default function LoginPage() {
