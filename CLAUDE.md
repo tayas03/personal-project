@@ -96,6 +96,7 @@
 | `supabase/sql/security_test_1.sql` | 보안 시험 1: SQL Editor에서 로그인한 사람처럼 바꾸기를 시도하고 막히는지 표로 보여줌 (데이터는 되돌림) |
 | `supabase/sql/security_check_2.sql` · `security_fix_2.sql` · `security_test_2.sql` | 보안 고치기 2: 기존 데이터 점검(읽기만), 입력 제약 조건·트리거, 시험 |
 | `supabase/sql/security_fix_3.sql` · `security_test_3.sql` | 보안 고치기 3: 초대 코드 시도 제한(1시간 10번)·기한(7일)·households는 이름만 직접 수정, 시험 |
+| `src/utils/errors.ts` | 오류를 쉬운 문구로: `friendlyError('무엇을 못 했는지.', error)`, `errorReason(error)`. 원본은 브라우저 콘솔에만. 화면에 `error.message`를 직접 쓰지 않는다. 새 제약 조건을 만들면 `KNOWN`에 문구를 더한다 |
 | `src/utils/inputRules.ts` | 입력 규칙(이름 50자, 사용 기간 1~3650, 알림 0~365, 개수 1~999, 날짜 2000-01-01~오늘, 구매처 http(s))과 검사 함수 `productProblem`·`purchaseDateQuantityProblem`·`normalizeUrl`. 데이터베이스 제약 조건과 같은 범위 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
@@ -227,7 +228,7 @@
 
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
-- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13 → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
+- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
 ## 나중에 할 일 (지금은 하지 않음)
 

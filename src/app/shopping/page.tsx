@@ -18,6 +18,7 @@ import ProductThumb from '@/components/ProductThumb'
 import PriceInput from '@/components/PriceInput'
 import PriceHint from '@/components/PriceHint'
 import { ProductCardSkeleton } from '@/components/LoadingSkeleton'
+import { friendlyError } from '@/utils/errors'
 
 // 장보기 목록
 // - "곧 사야 해요" 물건을 체크리스트로 보여주고, 여유 있는 물건도 [+ 담기]로 넣을 수 있다.
@@ -78,7 +79,7 @@ export default function ShoppingPage() {
         'id, name, category, icon, image_path, purchase_url, expected_days, remind_before_days, snoozed_until, ran_out_at, purchases(purchased_at, quantity, price, created_at)'
       )
     if (error) {
-      setErrorMessage(`물건 목록을 불러오지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('물건 목록을 불러오지 못했어요.', error))
       setLoading(false)
       return
     }
@@ -195,7 +196,7 @@ export default function ShoppingPage() {
       })
     )
     if (error) {
-      setErrorMessage(`기록하지 못했어요. 아무것도 저장되지 않았으니 다시 시도해 주세요. (${error.message})`)
+      setErrorMessage(friendlyError('기록하지 못했어요. 아무것도 저장되지 않았어요.', error))
       setSaving(false)
       return
     }

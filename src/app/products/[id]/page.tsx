@@ -23,6 +23,7 @@ import { DATE_MIN, DAYS_MAX, NAME_MAX, REMIND_MAX, normalizeUrl, productProblem,
 import PriceInput from '@/components/PriceInput'
 import { getPriceInfo } from '@/utils/priceStats'
 import { getMyHousehold, type Household } from '@/utils/household'
+import { friendlyError } from '@/utils/errors'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -119,7 +120,7 @@ export default function ProductDetailPage() {
       .maybeSingle()
 
     if (error) {
-      setErrorMessage(`물건 정보를 불러오지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('물건 정보를 불러오지 못했어요.', error))
       setLoading(false)
       return
     }
@@ -162,7 +163,7 @@ export default function ProductDetailPage() {
       .select('id, purchased_at, quantity, price, created_at, user_id')
       .eq('product_id', productId)
     if (error) {
-      setHistoryNote({ ok: false, text: `구매 기록을 불러오지 못했어요: ${error.message}` })
+      setHistoryNote({ ok: false, text: friendlyError('구매 기록을 불러오지 못했어요.', error) })
       return
     }
     setPurchases(sortPurchases(data as PurchaseRow[]))
@@ -201,7 +202,7 @@ export default function ProductDetailPage() {
         newPhoto
       )
       if (uploadError || !path) {
-        setErrorMessage(`사진을 올리지 못했어요: ${uploadError?.message ?? ''}`)
+        setErrorMessage(friendlyError('사진을 올리지 못했어요.', uploadError))
         setSaving(false)
         return
       }
@@ -227,7 +228,7 @@ export default function ProductDetailPage() {
     if (error) {
       // 저장이 안 됐으니 방금 올린 사진은 지우고, 예전 사진은 그대로 둔다
       if (uploadedPath) await removeProductPhoto(supabase, uploadedPath)
-      setErrorMessage(`변경 내용을 저장하지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('변경 내용을 저장하지 못했어요.', error))
       setSaving(false)
       return
     }
@@ -261,7 +262,7 @@ export default function ProductDetailPage() {
     setHistoryBusy(true)
     const { error } = await createClient().from('purchases').delete().eq('id', purchase.id)
     if (error) {
-      setHistoryNote({ ok: false, text: `구매 기록을 삭제하지 못했어요: ${error.message}` })
+      setHistoryNote({ ok: false, text: friendlyError('구매 기록을 삭제하지 못했어요.', error) })
     } else {
       setHistoryNote({ ok: true, text: '구매 기록을 삭제했어요.' })
       await reloadPurchases()
@@ -293,7 +294,7 @@ export default function ProductDetailPage() {
       .update({ purchased_at: editDate, quantity: editQuantity, price })
       .eq('id', editingId)
     if (error) {
-      setHistoryNote({ ok: false, text: `구매 기록을 고치지 못했어요: ${error.message}` })
+      setHistoryNote({ ok: false, text: friendlyError('구매 기록을 고치지 못했어요.', error) })
     } else {
       setHistoryNote({ ok: true, text: '구매 기록을 고쳤어요.' })
       setEditingId(null)
@@ -335,7 +336,7 @@ export default function ProductDetailPage() {
       price,
     })
     if (error) {
-      setHistoryNote({ ok: false, text: `구매 기록을 추가하지 못했어요: ${error.message}` })
+      setHistoryNote({ ok: false, text: friendlyError('구매 기록을 추가하지 못했어요.', error) })
     } else {
       setHistoryNote({ ok: true, text: '구매 기록을 추가했어요.' })
       setAdding(false)
@@ -350,7 +351,7 @@ export default function ProductDetailPage() {
     const supabase = createClient()
     const { error } = await supabase.from('products').delete().eq('id', productId)
     if (error) {
-      setErrorMessage(`물건을 삭제하지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('물건을 삭제하지 못했어요.', error))
       return
     }
     // 물건이 지워진 뒤 사진 파일도 정리

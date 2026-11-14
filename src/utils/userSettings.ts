@@ -4,6 +4,7 @@
 // - 알림 시간 글자(hourLabel)와 기본 시간은 알림 함수(supabase/functions/send-reminders)에도 똑같이 들어 있다.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { errorReason } from '@/utils/errors'
 
 export const DEFAULT_REMINDER_HOUR = 9
 export const REMINDER_HOURS = [7, 9, 12, 18, 21] // 계정 메뉴에서 고를 수 있는 시간 (한국 시간)
@@ -44,7 +45,7 @@ async function saveSettings(
   const { error } = await supabase
     .from('user_settings')
     .upsert({ user_id: userId, ...fields, updated_at: new Date().toISOString() })
-  return error?.message ?? null
+  return error ? errorReason(error) : null
 }
 
 export const setEmailReminders = (supabase: SupabaseClient, userId: string, on: boolean) =>

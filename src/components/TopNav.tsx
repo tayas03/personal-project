@@ -106,7 +106,7 @@ export default function TopNav({
     setMenuOpen(false)
 
     if (message) {
-      alert(`예시 물건을 ${removing ? '지우지' : '넣지'} 못했어요: ${message}`)
+      alert(`예시 물건을 ${removing ? '지우지' : '넣지'} 못했어요. ${message}`)
     }
     if (onSamplesChange) onSamplesChange()
     else router.push('/dashboard')
@@ -120,7 +120,7 @@ export default function TopNav({
     const message = await setEmailReminders(createClient(), userId, next)
     setMailBusy(false)
     if (message) {
-      alert(`메일 알림 설정을 바꾸지 못했어요: ${message}`)
+      alert(`메일 알림 설정을 바꾸지 못했어요. ${message}`)
       return
     }
     setSettings({ ...settings, emailReminders: next })
@@ -133,7 +133,7 @@ export default function TopNav({
     const message = await setReminderHour(createClient(), userId, hour)
     setMailBusy(false)
     if (message) {
-      alert(`알림 시간을 바꾸지 못했어요: ${message}`)
+      alert(`알림 시간을 바꾸지 못했어요. ${message}`)
       return
     }
     setSettings({ ...settings, reminderHour: hour })

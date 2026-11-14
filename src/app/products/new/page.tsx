@@ -31,6 +31,7 @@ import {
   guessProduct,
   type ExistingProduct,
 } from '@/utils/purchaseImport/guessProduct'
+import { friendlyError } from '@/utils/errors'
 
 const DAY_PRESETS = [7, 14, 30, 60, 90]
 
@@ -175,7 +176,7 @@ export default function NewProductPage() {
       { product_id: product.id, quantity, purchased_at: purchasedAt, price },
     ])
     if (saveError) {
-      setErrorMessage(`기록하지 못했어요. 다시 시도해 주세요. (${saveError.message})`)
+      setErrorMessage(friendlyError('기록하지 못했어요.', saveError))
       setSaving(false)
       return
     }
@@ -219,7 +220,7 @@ export default function NewProductPage() {
     if (photo) {
       const { path, error: uploadError } = await uploadProductPhoto(supabase, userId, photo)
       if (uploadError || !path) {
-        setErrorMessage(`사진을 올리지 못했어요: ${uploadError?.message ?? ''}`)
+        setErrorMessage(friendlyError('사진을 올리지 못했어요.', uploadError))
         setSaving(false)
         return
       }
@@ -245,7 +246,7 @@ export default function NewProductPage() {
 
     if (saveError) {
       if (imagePath) await removeProductPhoto(supabase, imagePath) // 쓰이지 않을 사진 정리
-      setErrorMessage(`등록하지 못했어요. 다시 시도해 주세요. (${saveError.message})`)
+      setErrorMessage(friendlyError('등록하지 못했어요.', saveError))
       setSaving(false)
       return
     }

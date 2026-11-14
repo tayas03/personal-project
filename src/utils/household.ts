@@ -3,6 +3,7 @@
 // - 들어가기·나가기·만들기는 데이터베이스 함수로만 한다 (직접 추가·삭제 권한 없음)
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { errorReason } from '@/utils/errors'
 
 export type HouseholdMember = { user_id: string; display_name: string }
 export type Household = {
@@ -27,18 +28,15 @@ export async function getMyHousehold(supabase: SupabaseClient): Promise<Househol
   return { ...(house as Omit<Household, 'members'>), members: (members ?? []) as HouseholdMember[] }
 }
 
-// 함수 오류 문구에서 사람이 읽을 부분만 (데이터베이스 함수가 한국어로 raise한 문구)
-const errorText = (message: string) => message.replace(/^.*?:\s*/, '') || message
-
 export async function createHousehold(supabase: SupabaseClient, name: string) {
   const { error } = await supabase.rpc('create_household', { household_name: name })
-  return error ? errorText(error.message) : null
+  return error ? errorReason(error) : null
 }
 
 // 틀렸거나 기한이 지난 코드면 함수가 null을 돌려준다 (1시간에 10번 틀리면 함수가 오류로 막음)
 export async function joinHousehold(supabase: SupabaseClient, code: string) {
   const { data, error } = await supabase.rpc('join_household', { code: code.trim().toUpperCase() })
-  if (error) return errorText(error.message)
+  if (error) return errorReason(error)
   if (!data) return '초대 코드를 찾을 수 없거나 기한이 지났어요. 다시 확인해 주세요.'
   return null
 }
@@ -52,17 +50,17 @@ export function inviteExpiryText(expiresAt: string) {
 
 export async function leaveHousehold(supabase: SupabaseClient) {
   const { error } = await supabase.rpc('leave_household')
-  return error ? errorText(error.message) : null
+  return error ? errorReason(error) : null
 }
 
 export async function regenerateInviteCode(supabase: SupabaseClient) {
   const { data, error } = await supabase.rpc('regenerate_invite_code')
-  return error ? { code: null, error: errorText(error.message) } : { code: data as string, error: null }
+  return error ? { code: null, error: errorReason(error) } : { code: data as string, error: null }
 }
 
 export async function renameHousehold(supabase: SupabaseClient, id: string, name: string) {
   const { error } = await supabase.from('households').update({ name: name.trim() }).eq('id', id)
-  return error ? error.message : null
+  return error ? errorReason(error) : null
 }
 
 // 초대 링크: 열면 [들어가기]만 누르면 된다

@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, getTodayString } from '@/utils/restock'
 import { removeProductPhoto } from '@/utils/productPhoto'
+import { errorReason } from '@/utils/errors'
 
 export const SAMPLE_PRODUCTS = [
   { name: '휴지 30롤', category: '생활용품', expectedDays: 60, boughtDaysAgo: 55 }, // D-5, 곧 사야 해요
@@ -41,7 +42,7 @@ export async function addSampleProducts(supabase: SupabaseClient, userId: string
     )
     .select('id, name')
 
-  if (error || !products) return error?.message ?? '예시 물건을 넣지 못했어요.'
+  if (error || !products) return errorReason(error)
 
   const today = getTodayString()
   const { error: purchaseError } = await supabase.from('purchases').insert(
@@ -65,7 +66,7 @@ export async function addSampleProducts(supabase: SupabaseClient, userId: string
         'id',
         products.map((p) => p.id)
       )
-    return purchaseError.message
+    return errorReason(purchaseError)
   }
   return null
 }
@@ -77,14 +78,14 @@ export async function removeSampleProducts(supabase: SupabaseClient, userId: str
     .select('image_path')
     .eq('user_id', userId)
     .eq('is_sample', true)
-  if (selectError) return selectError.message
+  if (selectError) return errorReason(selectError)
 
   const { error } = await supabase
     .from('products')
     .delete()
     .eq('user_id', userId)
     .eq('is_sample', true)
-  if (error) return error.message
+  if (error) return errorReason(error)
 
   for (const s of samples ?? []) {
     if (s.image_path) await removeProductPhoto(supabase, s.image_path)

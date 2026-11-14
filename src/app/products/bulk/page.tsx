@@ -25,6 +25,7 @@ import {
   guessProduct,
   type ExistingProduct,
 } from '@/utils/purchaseImport/guessProduct'
+import { friendlyError } from '@/utils/errors'
 
 // 여러 개 한 번에 등록
 // - 품목을 여러 줄로 넣고, 체크한 줄만 데이터베이스 함수 register_products 한 번으로 저장한다.
@@ -206,7 +207,7 @@ export default function BulkRegisterPage() {
 
     if (error) {
       setErrorMessage(
-        `저장하지 못했어요. 아무것도 저장되지 않았으니 다시 시도해 주세요. (${error.message})`
+        friendlyError('저장하지 못했어요. 아무것도 저장되지 않았어요.', error)
       )
       setSaving(false)
       return

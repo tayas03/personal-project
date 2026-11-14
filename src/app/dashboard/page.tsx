@@ -34,6 +34,7 @@ import {
   remainingText,
   type Schedule,
 } from '@/utils/dday'
+import { friendlyError } from '@/utils/errors'
 
 
 // 대시보드에서만 쓰는 칸(is_sample)을 더한 물건 타입
@@ -84,7 +85,7 @@ export default function DashboardPage() {
       )
 
     if (error) {
-      setErrorMessage(`물건 목록을 불러오지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('물건 목록을 불러오지 못했어요.', error))
       setLoading(false)
       return
     }
@@ -144,7 +145,7 @@ export default function DashboardPage() {
     })
 
     if (error) {
-      setErrorMessage(`구매 기록을 저장하지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('구매 기록을 저장하지 못했어요.', error))
       setBusyId(null)
       setBoughtTarget(null)
       return
@@ -168,7 +169,7 @@ export default function DashboardPage() {
       .eq('id', product.id)
 
     if (error) {
-      setErrorMessage(`알림을 미루지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('알림을 미루지 못했어요.', error))
     }
     await loadProducts()
     setBusyId(null)
@@ -183,7 +184,7 @@ export default function DashboardPage() {
       .update({ ran_out_at: ranOut ? getTodayString() : null, snoozed_until: null })
       .eq('id', product.id)
     if (error) {
-      setErrorMessage(`다 쓴 기록을 저장하지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('다 쓴 기록을 저장하지 못했어요.', error))
     }
     await loadProducts()
     setBusyId(null)
@@ -195,7 +196,7 @@ export default function DashboardPage() {
     setSampleBusy(true)
     setErrorMessage('')
     const message = await addSampleProducts(createClient(), userId)
-    if (message) setErrorMessage(`예시 물건을 넣지 못했어요: ${message}`)
+    if (message) setErrorMessage(`예시 물건을 넣지 못했어요. ${message}`)
     setFilter('all')
     await loadProducts()
     setSampleBusy(false)
@@ -208,7 +209,7 @@ export default function DashboardPage() {
     setSampleBusy(true)
     setErrorMessage('')
     const message = await removeSampleProducts(createClient(), userId)
-    if (message) setErrorMessage(`예시 물건을 지우지 못했어요: ${message}`)
+    if (message) setErrorMessage(`예시 물건을 지우지 못했어요. ${message}`)
     await loadProducts()
     setSampleBusy(false)
   }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase'
 import Wave from '@/components/Wave'
+import { friendlyError } from '@/utils/errors'
 
 const SHELF = ['🧻', '🧴', '💊', '🫧']
 
@@ -44,7 +45,7 @@ export default function LoginPage() {
     })
 
     if (error) {
-      setErrorMessage(`로그인을 시작하지 못했어요: ${error.message}`)
+      setErrorMessage(friendlyError('로그인을 시작하지 못했어요.', error))
       setLoading(false)
     }
   }

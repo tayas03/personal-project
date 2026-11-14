@@ -5,6 +5,7 @@
 // - 테이블 SQL 사본: supabase/sql/push_subscriptions.sql
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { friendlyError } from '@/utils/errors'
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''
 
@@ -65,11 +66,11 @@ export async function enablePush(supabase: SupabaseClient, userId: string) {
     )
     if (error) {
       await subscription.unsubscribe()
-      return `알림 주소를 저장하지 못했어요: ${error.message}`
+      return friendlyError('알림 주소를 저장하지 못했어요.', error)
     }
     return null
   } catch (e) {
-    return `알림을 켜지 못했어요: ${e instanceof Error ? e.message : String(e)}`
+    return friendlyError('알림을 켜지 못했어요.', e)
   }
 }
 
@@ -80,7 +81,7 @@ export async function disablePush(supabase: SupabaseClient) {
   if (!subscription) return null
   const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint)
   await subscription.unsubscribe()
-  return error ? `알림 주소를 지우지 못했어요: ${error.message}` : null
+  return error ? friendlyError('알림 주소를 지우지 못했어요.', error) : null
 }
 
 // 이 기기에서 알림이 어떻게 보이는지 바로 띄워 보기 (서버를 거치지 않음)
