@@ -5,11 +5,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type HouseholdMember = { user_id: string; display_name: string }
-export type Household = { id: string; name: string; invite_code: string; members: HouseholdMember[] }
+export type Household = {
+  id: string
+  name: string
+  invite_code: string
+  invite_expires_at: string // 초대 코드 기한 (만든 뒤 7일, [코드 새로 만들기]로 다시 7일)
+  members: HouseholdMember[]
+}
 
 // 내가 들어가 있는 집 (없으면 null, 읽지 못하면 'error')
 export async function getMyHousehold(supabase: SupabaseClient): Promise<Household | null | 'error'> {
-  const { data: house, error } = await supabase.from('households').select('id, name, invite_code').maybeSingle()
+  const { data: house, error } = await supabase.from('households').select('id, name, invite_code, invite_expires_at').maybeSingle()
   if (error) return 'error'
   if (!house) return null
   const { data: members, error: membersError } = await supabase
@@ -29,9 +35,19 @@ export async function createHousehold(supabase: SupabaseClient, name: string) {
   return error ? errorText(error.message) : null
 }
 
+// 틀렸거나 기한이 지난 코드면 함수가 null을 돌려준다 (1시간에 10번 틀리면 함수가 오류로 막음)
 export async function joinHousehold(supabase: SupabaseClient, code: string) {
-  const { error } = await supabase.rpc('join_household', { code: code.trim().toUpperCase() })
-  return error ? errorText(error.message) : null
+  const { data, error } = await supabase.rpc('join_household', { code: code.trim().toUpperCase() })
+  if (error) return errorText(error.message)
+  if (!data) return '초대 코드를 찾을 수 없거나 기한이 지났어요. 다시 확인해 주세요.'
+  return null
+}
+
+// 초대 코드 기한 안내 문구
+export function inviteExpiryText(expiresAt: string) {
+  const date = new Date(expiresAt)
+  if (date.getTime() <= Date.now()) return '기한이 지났어요. [코드 새로 만들기]를 눌러 주세요.'
+  return `${date.getMonth() + 1}월 ${date.getDate()}일까지 쓸 수 있어요.`
 }
 
 export async function leaveHousehold(supabase: SupabaseClient) {

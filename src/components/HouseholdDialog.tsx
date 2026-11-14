@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase'
 import {
   createHousehold,
   getMyHousehold,
+  inviteExpiryText,
   inviteLink,
   joinHousehold,
   leaveHousehold,
@@ -190,6 +191,7 @@ export default function HouseholdDialog({
             <section className="flex flex-col gap-2 rounded-lg bg-mist p-4">
               <span className="text-sm text-ink/60">초대 코드</span>
               <p className="text-2xl font-bold tracking-[0.3em]">{house.invite_code}</p>
+              <p className="text-sm text-ink/60">{inviteExpiryText(house.invite_expires_at)}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => copy(house.invite_code, '초대 코드를 복사했어요.')} className={button}>
                   코드 복사
@@ -206,7 +208,7 @@ export default function HouseholdDialog({
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  if (!confirm('초대 코드를 새로 만들까요? 예전 코드와 링크로는 더 이상 들어올 수 없어요.')) return
+                  if (!confirm('초대 코드를 새로 만들까요? 예전 코드와 링크로는 더 이상 들어올 수 없고, 새 코드는 7일 동안 쓸 수 있어요.')) return
                   run(async () => (await regenerateInviteCode(createClient())).error, '새 초대 코드를 만들었어요.')
                 }}
                 className="self-start text-sm text-ink/50 underline-offset-4 hover:text-ink hover:underline"
