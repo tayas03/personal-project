@@ -18,7 +18,7 @@
 | 10 | 주인·집 값 바꾸기 | 위험(낮음) | 함께 쓰는 물건의 구매 기록에서 산 사람을 바꿀 수 있었음 | 고침 (아래 1) |
 | 12 | HTML 그대로 넣기 | 통과 | `innerHTML` 없음, 메일·캘린더 특수 문자 처리 | - |
 | 13 | 원본 오류 노출 | 위험 | 화면에 DB 원본 오류를 붙이는 곳 34곳 | 고침 (아래 4) |
-| 14 | 패키지 | 위험 | 운영 의존성 audit high 1(Next 안의 postcss), 쓰지 않는 shadcn 관련 패키지 | 예정 |
+| 14 | 패키지 | 위험 | 운영 의존성 audit high 1(Next 안의 postcss), 쓰지 않는 shadcn 관련 패키지 | 고침 (아래 5) |
 | 18 | 개발·운영 분리 | 통과 | `.env.local`과 Vercel 환경변수. 개발과 운영이 같은 Supabase 프로젝트를 씀 | - |
 | 19 | 백업 | 위험 | 백업 범위·`pg_dump` 문서 없음 | 2단계 운영 문서 |
 | 20 | 실패 알아차리기 | 위험 | 직접 조회해야만 알 수 있음 | 2단계 운영 문서 |
@@ -114,3 +114,21 @@
 | `relation "public.x" does not exist` (모르는 오류) | 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요. |
 
 자동 테스트(`npm test`)는 3단계에서 계산 규칙 시험과 함께 넣는다.
+
+### 5. 패키지 정리 (14번, 2026-11-14)
+
+- 요구사항: 쓰지 않는 패키지는 빼고, 운영에 들어가는 패키지의 알려진 취약점을 없앤다. 추가한 패키지가 공식인지, lockfile이 커밋되는지 확인한다.
+- 반영:
+  - 쓰지 않던 shadcn 관련 패키지 6개 삭제: `shadcn`(CLI, hono 취약점의 원인), `radix-ui`, `lucide-react`, `class-variance-authority`, `cn`, `tw-animate-css`. 함께 쓰지 않던 `src/components/ui/button.tsx`, `src/lib/utils.ts`, `components.json`도 삭제.
+  - `next`·`eslint-config-next` 15.5.28 → 15.5.29 (같은 15 버전 안의 패치, 정확한 버전으로 고정).
+  - Next 안에 들어 있던 `postcss` 8.4.31(high)을 `package.json`의 `overrides`로 8.5.31에 맞춤. Tailwind가 이미 쓰던 버전이고, 취약점이 고쳐진 버전(8.5.23 이상)이다. Next 16으로 올리는 방법은 큰 변경이라 하지 않았다.
+- 결과:
+
+| | 고치기 전 | 고친 뒤 |
+| --- | --- | --- |
+| `npm audit --omit=dev` (운영용) | 10개 (high 1, moderate 7, low 2) | **0개** |
+| `npm audit` (개발용 포함) | 15개 | moderate 6개 |
+
+- 남은 6개: 모두 ESLint 도구(`@typescript-eslint` 안의 `minimatch`)의 서비스 거부 취약점. 개발 컴퓨터에서 코드 검사할 때만 쓰고 배포 사이트에는 들어가지 않으며, 바깥 입력을 받지 않아 그대로 둔다. `eslint-config-next`가 고친 버전을 쓰면 다시 확인한다.
+- 남은 패키지는 모두 공식 배포처: `next`·`react`(Vercel·Meta), `@supabase/*`(Supabase), `tesseract.js`(naptha), Tailwind·ESLint·TypeScript. `package-lock.json`은 커밋되어 있다.
+- 확인: 타입 검사·린트·`npm run build` 통과, 배포 사이트 화면 확인.

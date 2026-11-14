@@ -37,6 +37,8 @@
 | 배포 | GitHub → Vercel 자동 배포 |
 | 글자 인식 | Tesseract.js 7.0.0 (브라우저 안, 구매 내역으로 채우기) |
 
+- 패키지(2026-11-14): `next`·`eslint-config-next`는 정확한 버전(15.5.29)으로 고정. `package.json`의 `overrides`로 Next 안의 `postcss`를 8.5.31로 맞춤(취약점 수정 버전). Next를 올리면 `npm audit --omit=dev`로 다시 확인하고, 필요 없어지면 overrides를 지운다. shadcn 관련 패키지는 쓰지 않아 지웠다.
+
 ## 주요 파일
 
 | 경로 | 역할 |
@@ -228,7 +230,7 @@
 
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
-- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
+- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14(완료), 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
 ## 나중에 할 일 (지금은 하지 않음)
 
