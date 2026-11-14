@@ -238,7 +238,9 @@
 
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
-- 1단계 완료(2026-11-14): 위험 항목 3·6·9·10·13·14를 고쳤다. **계정 두 개로 하는 직접 확인은 사용자가 미뤄서 아직 안 했다** → 6단계 최종 점검 때 같이 한다(`docs/security-check.md`의 "직접 확인" 표).
+- 1단계 완료(2026-11-14): 위험 항목 3·6·9·10·13·14를 고쳤다. 계정 두 개로 하는 직접 확인은 6단계 최종 점검 때 사용자가 했고 모두 통과(`docs/security-check.md`).
+- 5단계(GA): 선택이라 하지 않음(외부 스크립트·개인정보 안내가 늘어남). 수업 제출 기준에 있으면 그때 한다.
+- 6단계(2026-11-14): 과거 커밋 53개 비밀 값 검사 0건(커밋 작성자 이메일만 기록에 있음), 배포 사이트 최종 점검 1~6 통과. 저장소는 비공개 유지 + 평가자 초대(Settings → Collaborators, 평가자 아이디는 사용자에게 받기).
 - 4단계(2026-11-14): README·INSTALL·`.env.example`·`schema.sql`. `schema.sql`은 이 서버의 PostgreSQL 16(`/usr/lib/postgresql/16/bin`)으로 임시 DB를 띄우고 Supabase 흉내(auth·storage·역할)를 만든 뒤 처음부터 실행 → `export_structure.sql` 결과가 운영 DB와 같음(차이: `user_settings` 칸 순서뿐) → 가짜 데이터로 보안 시험 1~3 모두 통과. 캘린더 함수가 `ran_out_at`을 쓰므로 그 칸은 0 기본에서 만든다. README 화면 캡처는 `docs/images/`(예시 물건 대시보드, 장보기, 지출 통계, 물건 등록 2장). 장보기·통계 캡처에는 사용자의 실제 물건·지출이 보이며 사용자가 공개해도 괜찮다고 함. 계정 메뉴 캡처는 이메일이 보여서 쓰지 않음.
 - 3단계(2026-11-14): `npm test` 48개 통과. `restock.ts`나 알림 함수의 계산을 고치면 `npm test`를 돌린다. 한쪽만 고치면 `reminder-same.test.ts`가 실패한다. 알림 함수에서 계산 부분은 `const DAY_MS`부터 `function escapeHtml` 앞까지로 잘라 시험하니, 그 순서를 바꾸지 않는다.
 - 2단계(2026-11-14): `docs/operations.md`, `supabase/sql/ops_check.sql`, `.gitignore`에 `/backups/`·`*.dump`. 보안 점검 19·20번은 이 문서로 해결.
