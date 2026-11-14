@@ -84,7 +84,7 @@
 
 ### 직접 내보내는 방법 (`pg_dump`)
 
-준비: 내 컴퓨터에 PostgreSQL 클라이언트(`pg_dump`, Supabase와 같은 큰 버전)가 있어야 한다. 맥은 `brew install postgresql@17` 등.
+준비: 내 컴퓨터에 PostgreSQL 클라이언트(`pg_dump`)가 있어야 하고, **Supabase와 같거나 더 높은 큰 버전**이어야 한다. RefillMe의 Supabase는 **PostgreSQL 17**(2026-11-14 `select version()` 확인)이라 `pg_dump` 17 이상이 필요하다. 개발 서버에는 16만 있어서 안 된다. 맥에서 `brew install postgresql@17` 후 사용.
 
 1. Supabase 대시보드 위쪽 **Connect** → **Session pooler**의 연결 주소를 복사한다. 무료 플랜의 Direct connection은 IPv6 전용이라 집 인터넷에서 안 될 수 있어서 Session pooler(포트 5432)를 쓴다. Transaction pooler(6543)는 `pg_dump`가 중간에 실패할 수 있다.
 2. 주소의 `[YOUR-PASSWORD]` 자리에 데이터베이스 비밀번호를 넣는다. 비밀번호를 모르면 **Database → Settings → Reset database password**(바꾸면 그 비밀번호를 쓰는 곳이 없어서 RefillMe 동작에는 영향 없음).
@@ -99,6 +99,10 @@
    - 첫 번째: 테이블 구조 + 데이터 전체(복원용). 두 번째: 구조만(읽어 보기용).
    - 로그인 정보(`auth` 스키마)는 Supabase가 관리하므로 내보내지 않는다. 다시 로그인하면 계정이 새로 생긴다.
 4. `backups/` 폴더는 `.gitignore`에 들어 있다. **내보낸 파일에는 사용자 이메일·구매 기록이 들어 있으니 커밋하거나 남에게 보내지 않는다.**
+
+### 도구 없이 간단히: 표 내보내기(CSV)
+
+`pg_dump`를 준비하기 어려우면, Supabase → **Table Editor** → 테이블 선택 → **Export → CSV**로 `products`, `purchases`를 내려받아 둔다. 구조는 `supabase/schema.sql`에 있으니 데이터만 있으면 된다. 내려받은 파일에도 개인정보가 있으니 저장소에 넣지 않는다.
 
 복원(새 프로젝트에): `pg_restore --no-owner --dbname "$DB_URL" backups/refillme-날짜.dump`
 
