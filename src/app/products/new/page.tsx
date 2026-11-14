@@ -22,6 +22,7 @@ import { QUICK_PRODUCTS, type QuickProduct } from '@/utils/quickProducts'
 import PurchaseImport from '@/components/PurchaseImport'
 import PriceInput from '@/components/PriceInput'
 import { parsePrice, priceProblem } from '@/utils/money'
+import { DATE_MIN, DAYS_MAX, NAME_MAX, REMIND_MAX, normalizeUrl, productProblem, purchaseDateQuantityProblem } from '@/utils/inputRules'
 import type { ParsedPurchase } from '@/utils/purchaseImport/parseText'
 import type { ReadResult } from '@/utils/purchaseImport/readImage'
 import {
@@ -155,12 +156,9 @@ export default function NewProductPage() {
       setErrorMessage(pricePrb)
       return
     }
-    if (quantity < 1) {
-      setErrorMessage('수량은 1 이상이어야 해요.')
-      return
-    }
-    if (!purchasedAt) {
-      setErrorMessage('산 날짜를 골라 주세요.')
+    const purchasePrb = purchaseDateQuantityProblem(purchasedAt, quantity)
+    if (purchasePrb) {
+      setErrorMessage(purchasePrb)
       return
     }
 
@@ -191,24 +189,11 @@ export default function NewProductPage() {
     }
     setErrorMessage('')
 
-    if (!name.trim()) {
-      setErrorMessage('물건 이름을 입력해 주세요.')
-      return
-    }
-    if (quantity < 1) {
-      setErrorMessage('수량은 1 이상이어야 해요.')
-      return
-    }
-    if (!purchasedAt) {
-      setErrorMessage('산 날짜를 골라 주세요.')
-      return
-    }
-    if (expectedDays < 1) {
-      setErrorMessage('사용 기간은 1일 이상이어야 해요.')
-      return
-    }
-    if (remindBeforeDays < 0) {
-      setErrorMessage('알림 시점은 0일 이상이어야 해요.')
+    const problem =
+      productProblem({ name, expectedDays, remindBeforeDays, purchaseUrl }) ??
+      purchaseDateQuantityProblem(purchasedAt, quantity)
+    if (problem) {
+      setErrorMessage(problem)
       return
     }
     const price = parsePrice(priceText)
@@ -248,7 +233,7 @@ export default function NewProductPage() {
         category,
         icon,
         image_path: imagePath,
-        purchase_url: purchaseUrl.trim() || null,
+        purchase_url: normalizeUrl(purchaseUrl),
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
         quantity,
@@ -388,6 +373,7 @@ export default function NewProductPage() {
             <input
               className={inputClass}
               placeholder="예: 휴지 30롤, 샴푸"
+              maxLength={NAME_MAX}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -506,6 +492,8 @@ export default function NewProductPage() {
               <FieldLabel label="산 날짜" />
               <input
                 type="date"
+                min={DATE_MIN}
+                max={getTodayString()}
                 className={inputClass}
                 value={purchasedAt}
                 onChange={(e) => setPurchasedAt(e.target.value)}
@@ -562,6 +550,7 @@ export default function NewProductPage() {
               <input
                 type="number"
                 min={1}
+                max={DAYS_MAX}
                 aria-label="1개 사용 기간(일)"
                 className={`${inputClass} w-28`}
                 value={String(expectedDays)}
@@ -578,6 +567,7 @@ export default function NewProductPage() {
               <input
                 type="number"
                 min={0}
+                max={REMIND_MAX}
                 className={`${inputClass} w-28`}
                 value={String(remindBeforeDays)}
                 onChange={(e) => setRemindBeforeDays(Number(e.target.value))}

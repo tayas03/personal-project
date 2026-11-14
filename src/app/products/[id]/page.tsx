@@ -19,6 +19,7 @@ import { useObjectUrl } from '@/utils/useObjectUrl'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import { formatMonthDay } from '@/utils/dday'
 import { formatWon, parsePrice, priceProblem } from '@/utils/money'
+import { DATE_MIN, DAYS_MAX, NAME_MAX, REMIND_MAX, normalizeUrl, productProblem, purchaseDateQuantityProblem } from '@/utils/inputRules'
 import PriceInput from '@/components/PriceInput'
 import { getPriceInfo } from '@/utils/priceStats'
 import { getMyHousehold, type Household } from '@/utils/household'
@@ -42,10 +43,7 @@ function formatFullDate(dateStr: string) {
 
 // 구매 기록 입력 확인. 문제가 있으면 안내 문구, 없으면 null
 function purchaseProblem(date: string, quantity: number, price: number | null) {
-  if (!date) return '산 날짜를 골라 주세요.'
-  if (date > getTodayString()) return '산 날짜는 오늘보다 늦을 수 없어요.'
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return '개수는 1~99로 넣어 주세요.'
-  return priceProblem(price)
+  return purchaseDateQuantityProblem(date, quantity, 99) ?? priceProblem(price)
 }
 
 // 저장된 가격 → 입력 칸 글자 (예: 8490 → '8,490')
@@ -178,16 +176,9 @@ export default function ProductDetailPage() {
     setMessage('')
     setErrorMessage('')
 
-    if (!name.trim()) {
-      setErrorMessage('물건 이름을 입력해 주세요.')
-      return
-    }
-    if (expectedDays < 1) {
-      setErrorMessage('사용 기간은 1일 이상이어야 해요.')
-      return
-    }
-    if (remindBeforeDays < 0) {
-      setErrorMessage('알림 시점은 0일 이상이어야 해요.')
+    const problem = productProblem({ name, expectedDays, remindBeforeDays, purchaseUrl })
+    if (problem) {
+      setErrorMessage(problem)
       return
     }
 
@@ -225,7 +216,7 @@ export default function ProductDetailPage() {
         category,
         icon,
         image_path: nextImagePath,
-        purchase_url: purchaseUrl.trim() || null,
+        purchase_url: normalizeUrl(purchaseUrl),
         expected_days: expectedDays,
         remind_before_days: remindBeforeDays,
         // 함께 쓰기는 만든 사람만 바꿀 수 있다 (같은 집 사람이 저장할 때는 보내지 않음)
@@ -458,6 +449,7 @@ export default function ProductDetailPage() {
             <FieldLabel label="물건 이름" />
             <input
               className={inputClass}
+              maxLength={NAME_MAX}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -568,6 +560,7 @@ export default function ProductDetailPage() {
               <input
                 type="number"
                 min={1}
+                max={DAYS_MAX}
                 aria-label="1개 사용 기간(일)"
                 className={`${inputClass} w-28`}
                 value={String(expectedDays)}
@@ -586,6 +579,7 @@ export default function ProductDetailPage() {
               <input
                 type="number"
                 min={0}
+                max={REMIND_MAX}
                 className={`${inputClass} w-28`}
                 value={String(remindBeforeDays)}
                 onChange={(e) => setRemindBeforeDays(Number(e.target.value))}
@@ -800,6 +794,7 @@ function PurchaseEditor({
             type="date"
             className={inputClass}
             value={date}
+            min={DATE_MIN}
             max={getTodayString()}
             onChange={(e) => onDate(e.target.value)}
           />

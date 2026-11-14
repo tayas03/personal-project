@@ -94,6 +94,8 @@
 | `supabase/sql/push_subscriptions.sql` | 알림 주소 테이블·RLS 정책 SQL 사본 |
 | `supabase/sql/security_fix_1.sql` | 보안 고치기 1: 구매 기록의 물건·산 사람 고정(`lock_purchase_owner`), 물건 사진은 내 폴더 것만(`check_product_image_path`) |
 | `supabase/sql/security_test_1.sql` | 보안 시험 1: SQL Editor에서 로그인한 사람처럼 바꾸기를 시도하고 막히는지 표로 보여줌 (데이터는 되돌림) |
+| `supabase/sql/security_check_2.sql` · `security_fix_2.sql` · `security_test_2.sql` | 보안 고치기 2: 기존 데이터 점검(읽기만), 입력 제약 조건·트리거, 시험 |
+| `src/utils/inputRules.ts` | 입력 규칙(이름 50자, 사용 기간 1~3650, 알림 0~365, 개수 1~999, 날짜 2000-01-01~오늘, 구매처 http(s))과 검사 함수 `productProblem`·`purchaseDateQuantityProblem`·`normalizeUrl`. 데이터베이스 제약 조건과 같은 범위 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
 | `src/utils/sampleProducts.ts` | 예시 물건 3개 목록 `SAMPLE_PRODUCTS`, 넣기·지우기 함수 |
 | `src/components/PhotoPicker.tsx` | 사진 고르기 ([카메라로 찍기] `capture="environment"`, [앨범에서 고르기], [사진 빼기]) |
@@ -129,6 +131,7 @@
 - `profiles` 테이블은 로그인 시 자동 생성되는 것으로 그대로 둔다.
 - 우리 집(2026-11-09, `household.sql`): 기존 "본인 데이터" 정책은 그대로 두고 함께 쓰는 물건 정책을 더했다. 같은 집 사람은 함께 쓰는 물건을 보고·고치고(공유 해제 불가), 그 물건의 구매 기록을 보고·추가·고치기·삭제할 수 있다. 구매 기록 조회는 "볼 수 있는 물건의 기록". 사진도 같은 집 사람이 볼 수 있다(storage select 정책). 물건 삭제와 함께 쓰기 바꾸기는 만든 사람만(화면에서도 막음). 트리거 `check_product_household`: 물건 주인 변경 금지, 만든 사람이 속한 집에만 넣기. 집에서 나가면 내가 만든 함께 쓰는 물건은 나만 보기로, 마지막 사람이 나가면 집 삭제. `my_household_id()`는 정책용 security definer 함수
 - 보안 트리거(2026-11-14, `security_fix_1.sql`): 구매 기록은 만들어진 뒤 `product_id`·`user_id`를 바꿀 수 없다. 물건 `image_path`는 새로 넣거나 바꿀 때 `auth.uid()/uuid.jpg` 형식이어야 한다(관리자는 검사 안 함). 사진 경로 규칙을 바꾸면 이 트리거도 바꿔야 한다
+- 입력 제약 조건(2026-11-14, `security_fix_2.sql`): products `products_name_length`(btrim 1~50), `products_category_length`(20), `products_icon_length`(16), `products_expected_days_range`(1~3650), `products_remind_before_days_range`(0~365), `products_purchase_url_format`(http(s), 2000자). purchases `purchases_quantity_range`(1~999), `purchases_date_min`(2000-01-01). 트리거 `normalize_product_input`(이름 앞뒤 빈칸 지움, 링크에 https:// 붙임), `check_purchase_date`(오늘(한국 시간) 뒤 날짜 금지). 범위를 바꾸면 `src/utils/inputRules.ts`도 같이 바꾼다
 - 캘린더: `calendar_products(feed_token uuid)`는 security definer라 RLS를 거치지 않고, 토큰이 맞는 사람의 물건(예시 제외)과 구매 기록(날짜·개수만)을 JSON으로 돌려준다. anon도 실행 가능(캘린더 앱은 로그인 못 함). 토큰이 곧 비밀이라 [주소 새로 만들기]로 바꿀 수 있다. 사본은 `supabase/sql/calendar.sql`
 - 물건 등록(한 개, 여러 개)은 데이터베이스 함수 `register_products(items jsonb)` 한 번으로 저장한다. 하나의 트랜잭션이라 하나라도 실패하면 전부 취소된다. `security invoker`라 RLS가 그대로 적용되고, `user_id`는 함수 안에서 `auth.uid()`로 넣는다. anon은 실행 권한이 없다. 품목에 `product_id`가 있으면 기존 물건에 구매 기록만 추가하고 `snoozed_until`·`ran_out_at`을 비운다. 품목마다 `price`(선택)를 받아 구매 기록에 넣는다. 새 물건 품목의 `shared`가 true면 `household_id = my_household_id()`. 한 번에 50개까지. 사본은 `supabase/sql/register_products.sql`
 - `is_sample`은 대시보드에서만 읽는다(`ProductWithPurchases`에는 없고 대시보드의 `DashboardProduct` 타입에 있음). 알림 함수는 `.eq('is_sample', false)`로 예시 물건을 뺀다.
@@ -222,7 +225,7 @@
 
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
-- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6 → 9 → 13 → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
+- 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9 → 13 → 14, 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
 ## 나중에 할 일 (지금은 하지 않음)
 

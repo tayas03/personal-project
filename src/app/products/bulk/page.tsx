@@ -11,6 +11,7 @@ import { getTodayString } from '@/utils/restock'
 import { registerProducts } from '@/utils/registerProducts'
 import { cardClass, choiceClass, inputClass, wideWidth } from '@/utils/ui'
 import { parsePrice, priceProblem } from '@/utils/money'
+import { DATE_MIN, DAYS_MAX, NAME_MAX, QUANTITY_MAX, productProblem, purchaseDateQuantityProblem } from '@/utils/inputRules'
 import PriceInput from '@/components/PriceInput'
 import FieldLabel from '@/components/FieldLabel'
 import TopNav from '@/components/TopNav'
@@ -57,15 +58,12 @@ const ROW_GRID = `md:grid md:grid-cols-2 md:gap-3 ${TABLE_COLS}`
 
 // 저장 전 줄 확인. 문제가 있으면 안내 문구, 없으면 null
 function rowProblem(row: Row) {
-  if (!Number.isInteger(row.quantity) || row.quantity < 1) return '개수는 1 이상이어야 해요.'
-  if (!row.purchasedAt) return '산 날짜를 골라 주세요.'
+  const purchasePrb = purchaseDateQuantityProblem(row.purchasedAt, row.quantity)
+  if (purchasePrb) return purchasePrb
   const pricePrb = priceProblem(parsePrice(row.priceText))
   if (pricePrb) return pricePrb
   if (row.match && row.useExisting) return null // 기존 물건에 기록만 추가하면 이름·사용 기간은 안 씀
-  if (!row.name.trim()) return '이름을 입력해 주세요.'
-  if (!Number.isInteger(row.expectedDays) || row.expectedDays < 1)
-    return '사용 기간은 1일 이상이어야 해요.'
-  return null
+  return productProblem({ name: row.name, expectedDays: row.expectedDays })
 }
 
 export default function BulkRegisterPage() {
@@ -367,6 +365,7 @@ export default function BulkRegisterPage() {
                         <input
                           className={inputClass}
                           placeholder="예: 휴지 30롤"
+                          maxLength={NAME_MAX}
                           value={row.name}
                           disabled={row.useExisting}
                           onChange={(e) => updateRow(row.key, { name: e.target.value })}
@@ -397,6 +396,7 @@ export default function BulkRegisterPage() {
                             <input
                               type="number"
                               min={1}
+                              max={DAYS_MAX}
                               className={`${inputClass} min-w-0`}
                               value={String(row.expectedDays)}
                               disabled={row.useExisting}
@@ -413,6 +413,7 @@ export default function BulkRegisterPage() {
                             <input
                               type="number"
                               min={1}
+                              max={QUANTITY_MAX}
                               className={`${inputClass} min-w-0`}
                               value={String(row.quantity)}
                               onChange={(e) =>
@@ -430,6 +431,8 @@ export default function BulkRegisterPage() {
                           <span className="text-sm text-ink/60 xl:sr-only">산 날짜</span>
                           <input
                             type="date"
+                            min={DATE_MIN}
+                            max={getTodayString()}
                             className={inputClass}
                             value={row.purchasedAt}
                             onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
