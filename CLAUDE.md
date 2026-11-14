@@ -102,6 +102,9 @@
 | `src/utils/inputRules.ts` | 입력 규칙(이름 50자, 사용 기간 1~3650, 알림 0~365, 개수 1~999, 날짜 2000-01-01~오늘, 구매처 http(s))과 검사 함수 `productProblem`·`purchaseDateQuantityProblem`·`normalizeUrl`. 데이터베이스 제약 조건과 같은 범위 |
 | `tests/` | 자동 시험(`npm test`, Node 내장 `node:test`, Node 22.18 이상): `cases.ts`(계산 시험 표), `restock.test.ts`, `reminder-same.test.ts`(알림 함수 계산이 웹사이트와 같은지), `errors.test.ts`, `purchase-import.test.ts`. `tsconfig.json`의 `exclude`에 `tests`(시험 파일은 `.ts` 확장자로 불러와서) |
 | `docs/quality-test.md` | 3단계 품질 확인: 계산 시험 표와 결과, 알림 함수 비교, 일부러 망가뜨려 본 결과, 구매 내역 읽기 시험 |
+| `README.md` · `INSTALL.md` · `.env.example` | 4단계 넘길 준비: 소개·체험 방법·기능 / 설치·배포 가이드 / 환경변수 이름과 설명(값 없음, `.gitignore`에 `!.env.example`) |
+| `supabase/schema.sql` | 새로 설치용 DB 전체 구조. 0 기본(profiles·products·purchases·사진 버킷, 이 파일에만 있음) + `supabase/sql/` 파일들을 실행 순서대로 이어 붙임 + 9 Cron(주석, 값 채워 따로 실행). SQL 사본을 고치면 이 파일도 맞춘다 |
+| `supabase/sql/export_structure.sql` | 운영 DB 구조를 글자 하나로 뽑는 조회 SQL(데이터·비밀 값 없음). `schema.sql`과 비교할 때 사용 |
 | `docs/operations.md` | 운영 메모: 로그 보는 곳, 증상별 먼저 볼 곳, 되돌리기(Instant Rollback, `git revert`), 일시정지, 백업(`pg_dump`), 실패 알아차리기, 키 관리 |
 | `supabase/sql/ops_check.sql` | 운영 점검(읽기만): Cron 7일 실행 결과, 함수 응답 코드·마지막 시각, 메일·휴대폰 알림 실패 수. 주 1회 실행 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
@@ -236,13 +239,14 @@
 - **새 기능은 만들지 않는다.** `docs/refillme-lecture-checklist.md`의 순서(1 보안 점검 → 2 운영 대비 → 3 품질 확인 → 4 넘길 준비 → 5 방문 분석(선택) → 6 최종 배포와 제출)대로 진행한다. 이 파일이 예전 계획 파일(next-steps.md 등)을 대신한다.
 - 점검 중 위험이 나오면 그 부분만 고친다. 단계마다 확인받고 커밋, `CLAUDE.md`와 `docs/`를 함께 고친다.
 - 1단계 완료(2026-11-14): 위험 항목 3·6·9·10·13·14를 고쳤다. **계정 두 개로 하는 직접 확인은 사용자가 미뤄서 아직 안 했다** → 6단계 최종 점검 때 같이 한다(`docs/security-check.md`의 "직접 확인" 표).
+- 4단계(2026-11-14): README·INSTALL·`.env.example`·`schema.sql`. `schema.sql`은 이 서버의 PostgreSQL 16(`/usr/lib/postgresql/16/bin`)으로 임시 DB를 띄우고 Supabase 흉내(auth·storage·역할)를 만든 뒤 처음부터 실행 → `export_structure.sql` 결과가 운영 DB와 같음(차이: `user_settings` 칸 순서뿐) → 가짜 데이터로 보안 시험 1~3 모두 통과. 캘린더 함수가 `ran_out_at`을 쓰므로 그 칸은 0 기본에서 만든다. 화면 캡처는 사용자에게 받는 중.
 - 3단계(2026-11-14): `npm test` 48개 통과. `restock.ts`나 알림 함수의 계산을 고치면 `npm test`를 돌린다. 한쪽만 고치면 `reminder-same.test.ts`가 실패한다. 알림 함수에서 계산 부분은 `const DAY_MS`부터 `function escapeHtml` 앞까지로 잘라 시험하니, 그 순서를 바꾸지 않는다.
 - 2단계(2026-11-14): `docs/operations.md`, `supabase/sql/ops_check.sql`, `.gitignore`에 `/backups/`·`*.dump`. 보안 점검 19·20번은 이 문서로 해결.
 - 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14(완료), 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
 ## 나중에 할 일 (지금은 하지 않음)
 
-- AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함
+- AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함. 2026-11-14: 사용자가 OpenRouter 키를 쓸 수 있음. 넣는다면 6단계 제출 뒤에, 키는 Vercel 환경변수 `OPENROUTER_API_KEY`(서버 전용, `NEXT_PUBLIC_` 금지)에만, 화면은 우리 서버 주소(`/api/read-receipt` 등)만 부르고, OpenRouter에서 키별 사용 한도를 걸고, 로그인 사용자·하루 횟수·사진 크기·글자 길이 제한, 사진 규칙을 "AI로 읽기를 누를 때만 보내고 저장하지 않음"으로 바꾼 뒤 1단계 보안 점검·3단계 시험을 다시 한다
 - Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송). 도메인을 사야 해서 2026-11-08에 하지 않기로 함. 그때까지 알림 메일은 Resend 계정 이메일로만 간다(휴대폰 알림은 모든 사용자에게 감). 하게 되면: 도메인 구입 → Resend Domains에 추가 → DNS 값 입력 → 알림 함수 `from`을 `RefillMe <noreply@도메인>`으로 바꾸고 배포
 - 실제 영수증·주문 캡처·붙여넣기로 정확도를 더 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기 (시험 결과 표는 마무리 3단계에서 남김)
 
