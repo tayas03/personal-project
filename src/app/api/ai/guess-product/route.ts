@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     if (name.length < 1 || name.length > 50) throw new AiError('물건 이름은 1~50자로 넣어 주세요.', 400)
 
     const { remaining } = await startAiRequest('guess')
-    const answer = await askModel(SYSTEM, name, 1000)
+    const answer = await askModel(SYSTEM, name, 1000, 'guess')
     const guess = validateGuess(extractJson(answer))
     if (!guess) throw new AiError('추천을 만들지 못했어요. 직접 골라 주세요.', 502)
     return Response.json({ ...guess, remaining })

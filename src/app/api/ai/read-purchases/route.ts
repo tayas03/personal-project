@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const lines = maskSensitive(text.normalize('NFKC')).split(/\r?\n/)
     const numbered = lines.map((line, i) => `${i}|${line}`).join('\n')
     const today = todayKST()
-    const answer = await askModel(system(today), numbered, 4000)
+    const answer = await askModel(system(today), numbered, 4000, 'read')
     const result = validateRead(extractJson(answer), lines.length, today)
     return Response.json({ ...result, remaining })
   } catch (e) {

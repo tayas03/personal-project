@@ -51,4 +51,8 @@ union all
 select '⑦ 오늘 AI 사용 횟수 (한국 날짜)', a.kind, sum(a.count)::text
 from public.ai_usage a
 where a.day = (now() at time zone 'Asia/Seoul')::date
-group by a.kind;
+group by a.kind
+
+union all
+select '⑧ AI 누적 비용 (넉넉한 예상값, 달러)', b.spent_usd::text || ' / ' || b.limit_usd::text, ''
+from public.ai_budget b;

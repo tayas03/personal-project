@@ -155,7 +155,12 @@ SQL Editor에서 `supabase/sql/ops_check.sql`을 붙여 넣고 Run.
 
 - 키: OpenRouter **팀** 키(팀 전체 한도 20달러, 이 앱은 10달러 안쪽으로 쓰기로 함). 팀 계정에 들어갈 수 있으면 키에 **Credit limit 10달러**를 걸어 둔다.
 - 모델: `OPENROUTER_MODEL=anthropic/claude-haiku-5.5` (100만 토큰당 입력 $0.10, 출력 $0.50). 1회 비용은 1센트 미만. 키에 한도를 걸기 전에는 더 비싼 모델(Sonnet·Opus)로 바꾸지 않는다.
-- 앱 안의 제한(`use_ai_quota`): 한 사람 하루 읽기 20·추천 50·요약 5·말로 기록 30번, 모든 사람 합쳐 하루 300번 → Haiku 기준 하루 최대 약 0.1~0.2달러.
+- 앱 안의 제한(`use_ai_quota`): 한 사람 하루 읽기 20·추천 50·요약 5·말로 기록 30번, 모든 사람 합쳐 하루 300번.
+- **누적 비용 한도 10달러** (`supabase/sql/ai_budget.sql`, 표 `ai_budget`): AI를 부를 때마다 그 1회의 **최대** 비용(읽기 0.003, 추천 0.001, 요약 0.002, 말로 기록 0.002달러)을 더하고, 10달러를 넘으면 모든 AI 기능을 "AI 사용 한도를 다 썼어요"로 막는다. 실제 비용은 이보다 작아서 실제 사용액은 항상 10달러 아래다.
+  - 지금까지: `ops_check.sql` ⑧ 또는 `select spent_usd, limit_usd from public.ai_budget;`
+  - 한도 바꾸기: `update public.ai_budget set limit_usd = 15;` / 다시 0부터: `update public.ai_budget set spent_usd = 0;`
+  - **모델을 바꾸면** 1회 최대 비용 숫자(`ai_budget.sql`의 `cost := case ...`)도 그 모델 가격에 맞게 바꿔서 다시 실행한다. 안 바꾸면 한도가 실제보다 느슨해진다.
+- 실제 비용: Vercel **Logs**에서 `[AI] 비용`으로 찾으면 호출마다 OpenRouter가 알려 준 달러 금액과 토큰 수가 있다.
 - 사용량 보기: SQL Editor에서 `ops_check.sql`의 ⑦(오늘 AI 사용 횟수), 실제 금액은 팀 OpenRouter의 **Activity**.
 - **급히 끄기:** Vercel 환경변수 `NEXT_PUBLIC_AI_ENABLED`를 지우거나 `false`로 → **Redeploy**(버튼이 사라짐). 더 급하면 `OPENROUTER_API_KEY`를 지우고 Redeploy(API가 "AI 기능이 아직 준비되지 않았어요"로 거절).
 - 증상별: "AI가 답하지 못했어요" → Vercel **Logs**에서 `[AI]`로 시작하는 줄(OpenRouter 응답 코드). 402면 크레딧 소진, 401이면 키가 틀림/삭제됨, 429면 잠시 많음.

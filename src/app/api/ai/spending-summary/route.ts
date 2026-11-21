@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   try {
     const stats = readStats(await readBody(request, 3000))
     const { remaining } = await startAiRequest('summary')
-    const answer = await askModel(SYSTEM, JSON.stringify(stats), 1500)
+    const answer = await askModel(SYSTEM, JSON.stringify(stats), 1500, 'summary')
     const summary = validateSummary(extractJson(answer))
     if (!summary) throw new AiError('요약을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502)
     return Response.json({ summary, remaining })

@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const { remaining } = await startAiRequest('record')
     const today = todayKST()
     const list = products.map((p, i) => `${i}: ${p.name}`).join('\n')
-    const answer = await askModel(system(today), `내 물건:\n${list}\n\n사용자가 한 말: ${text}`, 1500)
+    const answer = await askModel(system(today), `내 물건:\n${list}\n\n사용자가 한 말: ${text}`, 1500, 'record')
     const result = validateQuickRecord(extractJson(answer), products.length, today)
     return Response.json({
       items: result.items.map(({ index, ...rest }) => ({ productId: products[index].id, name: products[index].name, ...rest })),

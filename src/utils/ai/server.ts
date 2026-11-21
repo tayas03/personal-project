@@ -59,7 +59,7 @@ export async function startAiRequest(kind: AiKind): Promise<{ supabase: Supabase
 }
 
 // OpenRouter 호출: system + user 글자 → 답 글자
-export async function askModel(system: string, user: string, maxTokens: number): Promise<string> {
+export async function askModel(system: string, user: string, maxTokens: number, label = 'ai'): Promise<string> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
@@ -75,6 +75,7 @@ export async function askModel(system: string, user: string, maxTokens: number):
         model: process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
         max_tokens: maxTokens, // 생각(reasoning)도 이 안에 들어간다
         reasoning: { effort: 'low' }, // 짧은 추출·추천이라 생각은 짧게 (비용·시간 절약)
+        usage: { include: true }, // 실제 비용(달러)을 답에 함께 받아 서버 로그에 남긴다
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },
@@ -88,7 +89,12 @@ export async function askModel(system: string, user: string, maxTokens: number):
       if (res.status === 429) throw new AiError('AI 요청이 많아요. 잠시 뒤 다시 시도해 주세요.', 503)
       throw new AiError('AI가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502)
     }
-    const json = (await res.json()) as { choices?: { message?: { content?: unknown } }[] }
+    const json = (await res.json()) as {
+      choices?: { message?: { content?: unknown } }[]
+      usage?: { cost?: unknown; prompt_tokens?: unknown; completion_tokens?: unknown }
+    }
+    // 실제 비용 기록 (Vercel Logs에서 "[AI] 비용"으로 찾는다). 데이터베이스의 누적 한도는 넉넉한 예상값으로 따로 센다
+    console.log('[AI] 비용', label, json.usage?.cost ?? '모름', '달러', json.usage?.prompt_tokens ?? '-', '/', json.usage?.completion_tokens ?? '-', '토큰')
     const content = json.choices?.[0]?.message?.content
     if (typeof content !== 'string' || !content.trim()) throw new AiError('AI가 빈 답을 보냈어요. 다시 시도해 주세요.', 502)
     return content
