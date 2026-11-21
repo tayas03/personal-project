@@ -45,4 +45,10 @@ select '⑥ 휴대폰 알림 실패가 있는 사용자 수 (최근 6시간)', '
 from net._http_response r,
      jsonb_array_elements(case when r.status_code = 200 then r.content::jsonb -> 'results' end) e
 where r.created > now() - interval '6 hours' and r.status_code = 200
-  and e ? 'pushErrors';
+  and e ? 'pushErrors'
+
+union all
+select '⑦ 오늘 AI 사용 횟수 (한국 날짜)', a.kind, sum(a.count)::text
+from public.ai_usage a
+where a.day = (now() at time zone 'Asia/Seoul')::date
+group by a.kind;

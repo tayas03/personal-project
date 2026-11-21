@@ -1,18 +1,23 @@
 'use client'
 
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { getTodayString } from '@/utils/restock'
 import { readImageText, type ReadArea, type ReadProgress, type ReadResult } from '@/utils/purchaseImport/readImage'
 import { parsePurchaseText, type ParsedPurchase } from '@/utils/purchaseImport/parseText'
 import { cardClass, choiceClass, inputClass } from '@/utils/ui'
 import FieldLabel from '@/components/FieldLabel'
 import PhotoAreaPicker from '@/components/PhotoAreaPicker'
+import { aiEnabled, aiReadPurchases } from '@/utils/ai/client'
 
 // 구매 내역으로 채우기 (베타)
 // 사진(영수증·주문 내역 캡처) 또는 주문 내역 글자 붙여넣기로 여러 개 등록 화면의 목록을 미리 채운다.
-// 사진과 글자는 이 브라우저 안에서만 읽고, 서버에 올리거나 저장하지 않는다.
+// 사진은 이 브라우저 안에서만 글자로 바꾼다. 사진은 서버에 올리거나 저장하지 않는다.
+// [AI로 읽기]를 켜면(기본 켬, 이 기기에 기억) 민감한 숫자를 지운 글자만 우리 서버를 거쳐 AI로 보내 읽는다. 저장하지 않는다.
+// AI가 실패하면 기존 방식(기기 안 규칙)으로 읽는다.
 
 type Mode = 'photo' | 'paste'
+
+const AI_PREF_KEY = 'refillme-ai-read' // 이 기기에서 AI로 읽기를 껐는지
 
 const MODES: { key: Mode; label: string }[] = [
   { key: 'photo', label: '📷 사진으로 읽기' },
@@ -39,20 +44,51 @@ export default function PurchaseImport({
   const [rawText, setRawText] = useState('') // 읽은 글자 (정확도 확인용, 저장하지 않음)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [useAi, setUseAi] = useState(aiEnabled)
+  const [aiBusy, setAiBusy] = useState(false)
 
-  const busy = progress !== null
+  // 이 기기에서 AI로 읽기를 꺼 두었으면 꺼진 채로
+  useEffect(() => {
+    try {
+      if (aiEnabled && localStorage.getItem(AI_PREF_KEY) === 'off') setUseAi(false)
+    } catch {}
+  }, [])
 
-  const applyText = (text: string, cropLine?: ReadResult['cropLine']) => {
+  const toggleAi = (on: boolean) => {
+    setUseAi(on)
+    try {
+      localStorage.setItem(AI_PREF_KEY, on ? 'on' : 'off')
+    } catch {}
+  }
+
+  const busy = progress !== null || aiBusy
+
+  // AI로 읽기가 켜져 있으면 AI 먼저, 실패하거나 품목이 없으면 기기 안 규칙으로
+  const readText = async (text: string): Promise<{ result: ParsedPurchase; note: string }> => {
+    if (aiEnabled && useAi) {
+      setAiBusy(true)
+      const ai = await aiReadPurchases(text)
+      setAiBusy(false)
+      if (ai.ok && ai.data.items.length > 0) {
+        return { result: { date: ai.data.date, items: ai.data.items }, note: ` ✨ AI로 읽었어요(오늘 ${ai.data.remaining}번 더 쓸 수 있어요).` }
+      }
+      const reason = ai.ok ? 'AI가 품목을 찾지 못해서' : `${ai.error} 그래서`
+      return { result: parsePurchaseText(text, getTodayString()), note: ` ${reason} 기본 방식으로 읽었어요.` }
+    }
+    return { result: parsePurchaseText(text, getTodayString()), note: '' }
+  }
+
+  const applyText = async (text: string, cropLine?: ReadResult['cropLine']) => {
     setRawText(text)
-    const result = parsePurchaseText(text, getTodayString())
+    const { result, note } = await readText(text)
     const added = onParsed(result, cropLine)
     if (added === 0) {
       setMessage('')
-      setError('품목을 찾지 못했어요. 다른 방법을 써 보거나 아래에서 직접 입력해 주세요.')
+      setError(`품목을 찾지 못했어요. 다른 방법을 써 보거나 아래에서 직접 입력해 주세요.${note}`)
       return
     }
     setError('')
-    const dateText = result.date ? ` 산 날짜는 ${result.date}로 채웠어요.` : ' 날짜는 찾지 못해서 오늘로 채웠어요.'
+    const dateText = (result.date ? ` 산 날짜는 ${result.date}로 채웠어요.` : ' 날짜는 찾지 못해서 오늘로 채웠어요.') + note
     if (target === 'list') {
       setMessage(`${added}개를 목록에 넣었어요.${dateText} 아래 목록에서 확인하고 고친 뒤 저장해 주세요.`)
     } else if (added === 1) {
@@ -79,20 +115,21 @@ export default function PurchaseImport({
     setProgress({ stage: 'loading', percent: 0 })
     try {
       const { text, cropLine } = await readImageText(file, setProgress, area)
-      applyText(text, cropLine)
+      setProgress(null)
+      await applyText(text, cropLine)
     } catch {
       setError('사진을 읽지 못했어요. 휴대폰에서 사진 속 글자를 복사해 [글자 붙여넣기]로 넣어 보세요.')
     }
     setProgress(null)
   }
 
-  const handlePaste = () => {
+  const handlePaste = async () => {
     setMessage('')
     if (!pasted.trim()) {
       setError('주문 내역 글자를 붙여넣어 주세요.')
       return
     }
-    applyText(pasted)
+    await applyText(pasted)
   }
 
   const fileButtonClass = `cursor-pointer rounded-full border border-ink/15 bg-white px-4 py-2 text-sm hover:border-ink/30 ${
@@ -140,6 +177,25 @@ export default function PurchaseImport({
               </button>
             ))}
           </div>
+
+          {aiEnabled && (
+            <label className="flex items-start gap-2 rounded-lg bg-mist px-4 py-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-tide"
+                checked={useAi}
+                disabled={busy}
+                onChange={(e) => toggleAi(e.target.checked)}
+              />
+              <span>
+                <b>✨ AI로 읽기</b> <span className="text-ink/60">더 정확하게 읽고 분류·사용 기간도 추천해요.</span>
+                <br />
+                <span className="text-ink/60">
+                  카드·전화·승인번호 같은 숫자를 지운 <b>글자만</b> AI로 보내요. 사진은 보내지 않고, 보낸 글자는 저장하지 않아요.
+                </span>
+              </span>
+            </label>
+          )}
 
           {mode === 'photo' && pickedFile && (
             <PhotoAreaPicker file={pickedFile} onRead={readPicked} onCancel={() => setPickedFile(null)} />
@@ -207,13 +263,19 @@ export default function PurchaseImport({
               <button
                 type="button"
                 onClick={handlePaste}
-                className="self-start rounded-full bg-ink px-5 py-2 text-sm font-medium text-white"
+                disabled={busy}
+                className="self-start rounded-full bg-ink px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
                 목록 채우기
               </button>
             </div>
           )}
 
+          {aiBusy && (
+            <p className="text-sm text-ink/60" aria-live="polite">
+              ✨ AI가 읽는 중... 몇 초 걸려요.
+            </p>
+          )}
           {progress && (
             <p className="text-sm text-ink/60" aria-live="polite">
               {progress.stage === 'loading'
@@ -238,8 +300,10 @@ export default function PurchaseImport({
           )}
 
           <p className="text-sm text-ink/50">
-            사진과 글자는 이 기기의 브라우저 안에서만 읽어요. 서버에 올리거나 저장하지 않아요. 잘 안 읽히면 아래에서 직접
-            입력해 주세요.
+            {aiEnabled && useAi
+              ? '사진은 이 기기 안에서만 글자로 바꾸고, 민감한 숫자를 지운 글자만 AI로 보내요. 아무것도 저장하지 않아요.'
+              : '사진과 글자는 이 기기의 브라우저 안에서만 읽어요. 서버에 올리거나 저장하지 않아요.'}{' '}
+            잘 안 읽히면 아래에서 직접 입력해 주세요.
           </p>
         </>
       )}

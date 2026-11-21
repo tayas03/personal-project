@@ -1,10 +1,20 @@
+import type { Category } from '@/utils/categories'
+
 // 영수증·주문 내역 글자에서 품목 이름, 개수, 산 날짜를 뽑는다.
 // 사진에서 읽은 글자(글자 인식)와 복사해서 붙여넣은 글자 모두 이 함수를 거친다.
 // 완벽하게 읽는 것이 목표가 아니라, 여러 개 등록 화면의 목록을 미리 채워서 입력을 줄이는 것이 목표다.
 
-// lineIndex: 읽은 글자에서 몇 번째 줄(0부터)에서 나온 품목인지. 사진이면 그 줄의 원본 조각을 보여줄 때 쓴다.
+// lineIndex: 읽은 글자에서 몇 번째 줄(0부터)에서 나온 품목인지. 사진이면 그 줄의 원본 조각을 보여줄 때 쓴다. 모르면 -1
 // price: 그 품목에 낸 돈 전체(원). 못 찾으면 null
-export type ParsedItem = { name: string; quantity: number; lineIndex: number; price: number | null }
+// category, days: AI로 읽었을 때만 있는 분류·1개 사용 기간 추천 (없으면 화면이 이름으로 짐작)
+export type ParsedItem = {
+  name: string
+  quantity: number
+  lineIndex: number
+  price: number | null
+  category?: Category
+  days?: number
+}
 export type ParsedPurchase = { date: string | null; items: ParsedItem[] }
 
 // 이 낱말이 들어 있는 줄은 품목이 아니라고 보고 건너뛴다 (띄어쓰기 없이 비교)

@@ -148,7 +148,17 @@ SQL Editor에서 `supabase/sql/ops_check.sql`을 붙여 넣고 Run.
 | Supabase 공개 키(`NEXT_PUBLIC_SUPABASE_ANON_KEY`), 주소(`NEXT_PUBLIC_SUPABASE_URL`) | Supabase → Settings → **API Keys** | `.env.local` + Vercel 환경변수 → 다시 배포 | 원래 공개용(RLS가 지킴). 바꾸면 화면 다시 배포 |
 | 서비스 롤 키(`SUPABASE_SERVICE_ROLE_KEY`) | Supabase → Settings → API Keys (JWT 키 다시 만들기) | Edge Function에 Supabase가 자동으로 넣어 줌. **화면 코드·Vercel에는 절대 넣지 않음** | 키 체계를 바꾸면 공개 키도 바뀜 → 위 행도 함께 |
 | 데이터베이스 비밀번호 | Supabase → Database → Settings → **Reset database password** | 백업(`pg_dump`)할 때만 사용 | RefillMe 동작에는 영향 없음 |
+| `OPENROUTER_API_KEY` (AI 기능) | 팀 OpenRouter 계정 → **Keys** (팀 키라 팀원에게 요청) | `.env.local` + Vercel 환경변수(서버 전용, `NEXT_PUBLIC_` 금지) → 다시 배포 | 예전 키를 지우면 AI 기능이 그 순간 멈춤(버튼은 보이지만 "AI가 답하지 못했어요") |
 | 캘린더 구독 주소 | 계정 메뉴 → [📅 캘린더에 연결] → **주소 새로 만들기** | 사용자 캘린더 앱 | 예전 주소는 빈 캘린더 |
+
+## AI 기능 비용 지키기 (2026-11-21)
+
+- 키: OpenRouter **팀** 키(팀 전체 한도 20달러, 이 앱은 10달러 안쪽으로 쓰기로 함). 팀 계정에 들어갈 수 있으면 키에 **Credit limit 10달러**를 걸어 둔다.
+- 모델: `OPENROUTER_MODEL=anthropic/claude-haiku-5.5` (100만 토큰당 입력 $0.10, 출력 $0.50). 1회 비용은 1센트 미만. 키에 한도를 걸기 전에는 더 비싼 모델(Sonnet·Opus)로 바꾸지 않는다.
+- 앱 안의 제한(`use_ai_quota`): 한 사람 하루 읽기 20·추천 50·요약 5번, 모든 사람 합쳐 하루 300번 → Haiku 기준 하루 최대 약 0.1~0.2달러.
+- 사용량 보기: SQL Editor에서 `ops_check.sql`의 ⑦(오늘 AI 사용 횟수), 실제 금액은 팀 OpenRouter의 **Activity**.
+- **급히 끄기:** Vercel 환경변수 `NEXT_PUBLIC_AI_ENABLED`를 지우거나 `false`로 → **Redeploy**(버튼이 사라짐). 더 급하면 `OPENROUTER_API_KEY`를 지우고 Redeploy(API가 "AI 기능이 아직 준비되지 않았어요"로 거절).
+- 증상별: "AI가 답하지 못했어요" → Vercel **Logs**에서 `[AI]`로 시작하는 줄(OpenRouter 응답 코드). 402면 크레딧 소진, 401이면 키가 틀림/삭제됨, 429면 잠시 많음.
 
 ### 과정이 끝나면
 

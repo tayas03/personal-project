@@ -26,7 +26,7 @@ git clone <저장소 주소>
 cd personal-project
 npm ci                       # package-lock.json 그대로 설치
 cp .env.example .env.local   # 값은 아래 3번을 보고 채운다
-npm test                     # 계산 규칙 시험 48개
+npm test                     # 자동 시험 54개
 npm run build                # 운영용 빌드 확인
 npm run dev                  # http://localhost:3000 (PORT 환경변수로 바꿀 수 있음)
 ```
@@ -41,7 +41,15 @@ npm run dev                  # http://localhost:3000 (PORT 환경변수로 바�
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Settings → API Keys의 **Publishable key** | 공개 키. 데이터는 RLS가 지킨다. service_role 키를 넣으면 안 됨 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | `npx web-push generate-vapid-keys`의 Public Key | 휴대폰 알림 공개키. 비우면 휴대폰 알림만 꺼짐 |
 
-비밀 값은 Edge Function Secrets에만 넣습니다(아래 5).
+비밀 값은 Edge Function Secrets에만 넣습니다(아래 5). 단, **AI 기능(선택)**을 쓰면 아래 세 값을 더합니다.
+
+| 이름 | 어디서 | 설명 |
+| --- | --- | --- |
+| `NEXT_PUBLIC_AI_ENABLED` | 직접 | `true`일 때만 AI 버튼이 보임. 비우면 AI 기능 전체가 숨겨짐 |
+| `OPENROUTER_API_KEY` | openrouter.ai → Keys | **비밀 값, 서버 전용**(`NEXT_PUBLIC_` 금지). 키를 만들 때 **Credit limit**(사용 한도)을 건다 |
+| `OPENROUTER_MODEL` | openrouter.ai 모델 목록 | 비우면 `anthropic/claude-haiku-5.5` |
+
+AI 기능은 데이터베이스의 하루 횟수 제한 함수(`use_ai_quota`, `supabase/schema.sql` 8-1)가 있어야 동작합니다.
 
 ## 4. Supabase 설정
 
@@ -110,7 +118,7 @@ Resend는 도메인을 등록하지 않으면 테스트 발신 주소(`onboardin
 
 | # | 확인 | 기대 결과 |
 | --- | --- | --- |
-| 1 | `npm test` | `pass 48`, `fail 0` |
+| 1 | `npm test` | `pass 54`, `fail 0` |
 | 2 | 배포 주소 접속 → Google 로그인 → 계정 메뉴 [예시 물건 넣어보기] | 대시보드에 물건 3개가 남은 날·게이지와 함께 보임. [예시 물건 지우기]로 사라짐 |
 | 3 | [물건 등록](휴대폰은 + 버튼)에서 사용 기간 30일, 개수 2개, 오늘 날짜로 등록 | 카드에 "D-60"쯤, 물건 정보 화면의 다 쓰는 날이 오늘 + 60일 |
 | 4 | (알림을 설정했다면) SQL Editor에서 `supabase/sql/ops_check.sql` | 정각이 지난 뒤 ① `succeeded`, ② `200` |

@@ -11,6 +11,8 @@ import { formatWon } from '@/utils/money'
 import { cardClass, choiceClass, pageWidth } from '@/utils/ui'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
+import AiSummary from '@/components/AiSummary'
+import type { Category } from '@/utils/categories'
 import { friendlyError } from '@/utils/errors'
 
 // 지출 통계
@@ -199,6 +201,20 @@ export default function StatsPage() {
                 {lastTotal === 0 && <p className="text-sm text-ink/50">지난달 기록이 없어요</p>}
               </div>
             </section>
+
+            <AiSummary
+              periodLabel={periodLabel}
+              stats={{
+                month: thisMonth,
+                thisMonth: thisTotal,
+                lastMonth: lastTotal === 0 ? null : lastTotal,
+                average: sixMonthAverage,
+                missingPrice: unpriced,
+                period,
+                categories: categoryRows.slice(0, 5).map(([name, amount]) => ({ name: name as Category, amount })),
+                items: productRows.map((r) => ({ name: r.product.name, amount: r.total, count: r.count })),
+              }}
+            />
 
             {/* 월별 지출: 한 가지 색 막대그래프 */}
             <section className={`${cardClass} flex flex-col gap-4`}>

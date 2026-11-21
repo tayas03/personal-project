@@ -117,8 +117,8 @@ export default function BulkRegisterPage() {
       return makeRow({
         name,
         quantity: item.quantity,
-        category: guess.category,
-        expectedDays: guess.days,
+        category: item.category ?? guess.category, // AI로 읽었으면 AI 추천, 아니면 이름으로 짐작
+        expectedDays: item.days ?? guess.days,
         purchasedAt: result.date ?? getTodayString(),
         priceText: item.price === null ? '' : item.price.toLocaleString('ko-KR'),
         match,

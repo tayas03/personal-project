@@ -105,6 +105,7 @@
 | `README.md` · `INSTALL.md` · `.env.example` | 4단계 넘길 준비: 소개·체험 방법·기능 / 설치·배포 가이드 / 환경변수 이름과 설명(값 없음, `.gitignore`에 `!.env.example`) |
 | `supabase/schema.sql` | 새로 설치용 DB 전체 구조. 0 기본(profiles·products·purchases·사진 버킷, 이 파일에만 있음) + `supabase/sql/` 파일들을 실행 순서대로 이어 붙임 + 9 Cron(주석, 값 채워 따로 실행). SQL 사본을 고치면 이 파일도 맞춘다 |
 | `supabase/sql/export_structure.sql` | 운영 DB 구조를 글자 하나로 뽑는 조회 SQL(데이터·비밀 값 없음). `schema.sql`과 비교할 때 사용 |
+| `src/app/api/ai/*` · `src/utils/ai/*` · `AiGuessButton.tsx` · `AiSummary.tsx` · `supabase/sql/ai_usage.sql` | AI 기능 (아래 "AI 기능") |
 | `docs/operations.md` | 운영 메모: 로그 보는 곳, 증상별 먼저 볼 곳, 되돌리기(Instant Rollback, `git revert`), 일시정지, 백업(`pg_dump`), 실패 알아차리기, 키 관리 |
 | `supabase/sql/ops_check.sql` | 운영 점검(읽기만): Cron 7일 실행 결과, 함수 응답 코드·마지막 시각, 메일·휴대폰 알림 실패 수. 주 1회 실행 |
 | `docs/security-check.md` | 1단계 보안 점검 판정 표와 고친 내용·시험 결과 |
@@ -161,7 +162,7 @@
 
 구매 내역으로 채우기(베타):
 
-- 영수증·주문 캡처 사진과 붙여넣은 글자는 브라우저 안에서만 읽는다. 서버(Supabase Storage 포함)에 올리거나 저장하지 않는다. 카드 번호 일부, 매장·주소 정보가 들어 있을 수 있다.
+- 영수증·주문 캡처 **사진**은 브라우저 안에서만 글자로 바꾼다. 서버(Supabase Storage 포함)에 올리거나 저장하지 않는다. 예외(2026-11-21, 사용자 결정): "✨ AI로 읽기"를 켜면 민감한 숫자를 지운 **글자만** 우리 서버를 거쳐 AI(OpenRouter)로 보낸다. 저장하지 않는다. 카드 번호 일부, 매장·주소 정보가 들어 있을 수 있다.
 - 자동 저장하지 않는다. 여러 개 등록 화면 목록이나 물건 등록 화면 입력 칸만 채우고, 사용자가 확인·수정한 뒤 저장한다.
 - 사진으로 읽은 줄에는 원본 사진 조각(`sourceImage`)을 함께 보여준다. 이것도 메모리에만 두고 저장 객체에 넣지 않는다.
 - 이름이 비슷한 기존 물건이 있으면 줄마다 "기존 물건에 샀어요 기록 추가"(기본) / "새 물건으로 등록"을 고른다. 기존 쪽은 `register_products`에 `product_id`로 넘긴다.
@@ -247,9 +248,20 @@
 - 2단계(2026-11-14): `docs/operations.md`, `supabase/sql/ops_check.sql`, `.gitignore`에 `/backups/`·`*.dump`. 보안 점검 19·20번은 이 문서로 해결.
 - 1단계 진행: 판정 표와 고친 기록은 `docs/security-check.md`. 고칠 순서 3·10(완료) → 6(완료) → 9(완료) → 13(완료) → 14(완료), 19·20은 2단계 운영 문서에서. 고칠 때마다 `supabase/sql/security_test_N.sql`로 고치기 전 실패·고친 뒤 통과를 확인한다.
 
+## AI 기능 (2026-11-21)
+
+- 사용자 결정: OpenRouter **팀** 키(팀 전체 20달러, 이 앱은 10달러 안쪽). 팀 계정 로그인이 없어 키별 한도는 아직 못 걸었다 → 앱 안 하루 횟수 제한이 지킨다. 모델 `anthropic/claude-haiku-5.5`(OpenRouter 공개 목록에서 확인, $0.10/$0.50 per 1M). 한도를 걸기 전에는 비싼 모델로 바꾸지 않는다.
+- 영수증: **사진은 보내지 않고**, 카드·전화·승인·사업자·주문 번호를 지운 글자만 보낸다(`mask.ts`, 브라우저·서버 둘 다). 보낸 글자·AI 답은 저장하지 않는다.
+- 기능: A `PurchaseImport.tsx` "✨ AI로 읽기"(기본 켬, localStorage `refillme-ai-read`, 실패하면 기존 규칙) + 분류·사용 기간 추천(`ParsedItem.category/days`, 등록·여러 개 등록이 사용) / B `AiGuessButton.tsx`(물건 등록·물건 정보) / C `AiSummary.tsx`(지출 통계, 화면이 계산한 숫자만 보냄)
+- 서버: `src/app/api/ai/{read-purchases,guess-product,spending-summary}/route.ts` → `src/utils/ai/server.ts`(쿠키 로그인 확인 → `use_ai_quota` RPC → OpenRouter `chat/completions`, `reasoning: {effort: 'low'}`, 25초, 원본 오류는 `[AI]` 서버 로그만) → `validate.ts`(AI 답 범위 검사). 화면은 `client.ts`(`NEXT_PUBLIC_AI_ENABLED === 'true'`일 때만 버튼)
+- DB: `supabase/sql/ai_usage.sql`(실행함): `ai_usage` 표(정책 없음·권한 회수) + `use_ai_quota(kind)`(한 사람 하루 읽기 20·추천 50·요약 5, 전체 300, 줄 잠금). 함수 입력 이름 `kind`가 칸 이름과 같아서 `on conflict on constraint ai_usage_pkey`와 `use_ai_quota.kind`로 구분한다
+- 환경변수: `NEXT_PUBLIC_AI_ENABLED`, `OPENROUTER_API_KEY`(서버 전용 비밀), `OPENROUTER_MODEL`. `.env.local`에 넣음(2026-11-21). Vercel에도 넣어야 운영에서 보인다
+- 시험: `tests/ai.test.ts`, 시험에서 `@/` 경로는 `tests/setup/`이 찾는다. 실제 AI 호출은 로컬에서 사용자가 3종 확인
+- 비용·끄기·키 관리: `docs/operations.md` "AI 기능 비용 지키기", 보안: `docs/security-check.md` 6
+
 ## 나중에 할 일 (지금은 하지 않음)
 
-- AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함. 2026-11-14: 사용자가 OpenRouter 키를 쓸 수 있음. 넣는다면 6단계 제출 뒤에, 키는 Vercel 환경변수 `OPENROUTER_API_KEY`(서버 전용, `NEXT_PUBLIC_` 금지)에만, 화면은 우리 서버 주소(`/api/read-receipt` 등)만 부르고, OpenRouter에서 키별 사용 한도를 걸고, 로그인 사용자·하루 횟수·사진 크기·글자 길이 제한, 사진 규칙을 "AI로 읽기를 누를 때만 보내고 저장하지 않음"으로 바꾼 뒤 1단계 보안 점검·3단계 시험을 다시 한다
+- (2026-11-21에 AI 기능으로 진행함, 위 "AI 기능") 예전 메모: AI로 읽기: 구매 내역으로 채우기의 정확도가 부족하면 Claude API 키가 준비된 뒤 `readImage.ts`(와 필요하면 `parseText.ts`)를 AI 호출로 교체. 키는 서버 쪽에서만 사용. 팀 프로젝트 키를 쓰려면 팀원 허락, 모델(Haiku부터), 사진을 AI에 보내는 규칙 변경, 1달러 안 넘게 하는 횟수 제한이 먼저 정해져야 함. 2026-11-14: 사용자가 OpenRouter 키를 쓸 수 있음. 넣는다면 6단계 제출 뒤에, 키는 Vercel 환경변수 `OPENROUTER_API_KEY`(서버 전용, `NEXT_PUBLIC_` 금지)에만, 화면은 우리 서버 주소(`/api/read-receipt` 등)만 부르고, OpenRouter에서 키별 사용 한도를 걸고, 로그인 사용자·하루 횟수·사진 크기·글자 길이 제한, 사진 규칙을 "AI로 읽기를 누를 때만 보내고 저장하지 않음"으로 바꾼 뒤 1단계 보안 점검·3단계 시험을 다시 한다
 - Resend 발신 도메인 등록 (다른 사용자에게도 메일 발송). 도메인을 사야 해서 2026-11-08에 하지 않기로 함. 그때까지 알림 메일은 Resend 계정 이메일로만 간다(휴대폰 알림은 모든 사용자에게 감). 하게 되면: 도메인 구입 → Resend Domains에 추가 → DNS 값 입력 → 알림 함수 `from`을 `RefillMe <noreply@도메인>`으로 바꾸고 배포
 - 실제 영수증·주문 캡처·붙여넣기로 정확도를 더 시험하고 `parseText.ts`·`guessProduct.ts` 다듬기 (시험 결과 표는 마무리 3단계에서 남김)
 

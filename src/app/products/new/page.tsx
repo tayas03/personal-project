@@ -9,6 +9,7 @@ import { getProductEmoji } from '@/utils/productEmoji'
 import IconPicker from '@/components/IconPicker'
 import PhotoPicker from '@/components/PhotoPicker'
 import FieldLabel from '@/components/FieldLabel'
+import AiGuessButton from '@/components/AiGuessButton'
 import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import ProductThumb from '@/components/ProductThumb'
@@ -133,8 +134,8 @@ export default function NewProductPage() {
       const guess = guessProduct(fixedName)
       return {
         name: fixedName,
-        category: guess.category,
-        expectedDays: guess.days,
+        category: item.category ?? guess.category, // AI로 읽었으면 AI 추천, 아니면 이름으로 짐작
+        expectedDays: item.days ?? guess.days,
         quantity: item.quantity,
         purchasedAt: result.date ?? getTodayString(),
         price: item.price,
@@ -534,6 +535,13 @@ export default function NewProductPage() {
 
           <div className="flex flex-col gap-2">
             <FieldLabel label="1개를 보통 며칠 쓰나요?" hint="대략이면 충분해요" />
+            <AiGuessButton
+              name={name}
+              onGuess={(c, d) => {
+                setCategory(c)
+                setExpectedDays(d)
+              }}
+            />
             <div className="flex flex-wrap gap-2">
               {DAY_PRESETS.map((d) => (
                 <button

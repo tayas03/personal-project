@@ -7,7 +7,7 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test --experimental-strip-types --no-warnings --test-reporter=spec tests/*.test.ts"
+    "test": "node --import ./tests/setup/register.mjs --test --experimental-strip-types --no-warnings --test-reporter=spec tests/*.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
