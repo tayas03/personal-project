@@ -255,7 +255,7 @@
 - 기능: A `PurchaseImport.tsx` "✨ AI로 읽기"(기본 켬, localStorage `refillme-ai-read`, 실패하면 기존 규칙) + 분류·사용 기간 추천(`ParsedItem.category/days`, 등록·여러 개 등록이 사용) / B `AiGuessButton.tsx`(물건 등록·물건 정보) / C `AiSummary.tsx`(지출 통계, 화면이 계산한 숫자만 보냄)
 - 서버: `src/app/api/ai/{read-purchases,guess-product,spending-summary}/route.ts` → `src/utils/ai/server.ts`(쿠키 로그인 확인 → `use_ai_quota` RPC → OpenRouter `chat/completions`, `reasoning: {effort: 'low'}`, 25초, 원본 오류는 `[AI]` 서버 로그만) → `validate.ts`(AI 답 범위 검사). 화면은 `client.ts`(`NEXT_PUBLIC_AI_ENABLED === 'true'`일 때만 버튼)
 - DB: `supabase/sql/ai_usage.sql`(실행함): `ai_usage` 표(정책 없음·권한 회수) + `use_ai_quota(kind)`(한 사람 하루 읽기 20·추천 50·요약 5, 전체 300, 줄 잠금). 함수 입력 이름 `kind`가 칸 이름과 같아서 `on conflict on constraint ai_usage_pkey`와 `use_ai_quota.kind`로 구분한다
-- 환경변수: `NEXT_PUBLIC_AI_ENABLED`, `OPENROUTER_API_KEY`(서버 전용 비밀), `OPENROUTER_MODEL`. `.env.local`에 넣음(2026-11-21). Vercel에도 넣어야 운영에서 보인다
+- 환경변수: `NEXT_PUBLIC_AI_ENABLED`, `OPENROUTER_API_KEY`(서버 전용 비밀, Vercel에서 Sensitive라 Production·Preview 두 줄로 보임), `OPENROUTER_MODEL`. `.env.local`과 Vercel(Production and Preview)에 넣음 → 캐시 없이 Redeploy → 운영에서 AI 추천 동작 확인(2026-11-21). 확인 요령: 로그인 없이 `POST /api/ai/guess-product`가 401이면 키가 있는 것(없으면 503)
 - 시험: `tests/ai.test.ts`, 시험에서 `@/` 경로는 `tests/setup/`이 찾는다. 실제 AI 호출은 로컬에서 사용자가 3종 확인
 - 비용·끄기·키 관리: `docs/operations.md` "AI 기능 비용 지키기", 보안: `docs/security-check.md` 6
 
