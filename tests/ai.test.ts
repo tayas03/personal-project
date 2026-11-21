@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { maskSensitive } from '../src/utils/ai/mask.ts'
-import { validateGuess, validateRead, validateSummary } from '../src/utils/ai/validate.ts'
+import { validateGuess, validateQuickRecord, validateRead, validateSummary } from '../src/utils/ai/validate.ts'
 
 test('지우기: 카드·승인·전화·사업자 번호는 지우고 가격·날짜·수량은 남김', () => {
   const text = [
@@ -68,4 +68,27 @@ test('지출 요약 답 검사: 300자까지, 너무 짧으면 버림', () => {
   assert.equal(validateSummary({ summary: '이번 달은 41,000원을 썼어요.' }), '이번 달은 41,000원을 썼어요.')
   assert.equal(validateSummary({ summary: '네' }), null)
   assert.equal(validateSummary({ summary: '가'.repeat(500) })?.length, 300)
+})
+
+test('말로 기록 답 검사: 목록 밖 번호·중복은 버리고, 날짜·개수·가격은 범위 안으로', () => {
+  const result = validateQuickRecord(
+    {
+      items: [
+        { index: 0, quantity: 2, price: null, date: '2026-11-21' },
+        { index: 1, quantity: '1', price: '15,000', date: '2026-11-20' },
+        { index: 0, quantity: 5 }, // 같은 물건 두 번 → 버림
+        { index: 7, quantity: 1 }, // 보낸 목록(3개) 밖 → 버림
+        { index: 2, quantity: 500, price: -10, date: '2027-01-01' }, // 범위 밖 → 1개, 가격 없음, 오늘
+      ],
+      unknown: ['고양이 모래', '', 123],
+    },
+    3,
+    '2026-11-21'
+  )
+  assert.deepEqual(result.items, [
+    { index: 0, quantity: 2, price: null, date: '2026-11-21' },
+    { index: 1, quantity: 1, price: 15000, date: '2026-11-20' },
+    { index: 2, quantity: 1, price: null, date: '2026-11-21' },
+  ])
+  assert.deepEqual(result.unknown, ['고양이 모래'])
 })

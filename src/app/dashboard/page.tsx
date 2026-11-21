@@ -24,6 +24,7 @@ import TopNav from '@/components/TopNav'
 import Wave from '@/components/Wave'
 import { HeadlineSkeleton, ProductCardSkeleton } from '@/components/LoadingSkeleton'
 import BoughtDialog from '@/components/BoughtDialog'
+import QuickRecord from '@/components/QuickRecord'
 import { formatWon } from '@/utils/money'
 import { isBundleCandidate } from '@/utils/bundle'
 import {
@@ -336,6 +337,9 @@ export default function DashboardPage() {
           <>
             {/* 이번 달 지출 (가격을 넣은 구매 기록이 하나라도 있을 때) */}
             {spending && <SpendingCard spending={spending} />}
+
+            {/* ✨ 말로 빠르게 기록 (AI 기능이 켜졌을 때만) */}
+            <QuickRecord products={rows.map((r) => ({ id: r.product.id, name: r.product.name }))} onSaved={loadProducts} />
 
             {/* 장보기 목록 입구: 휴대폰은 늘 보이고, 넓은 화면은 같이 사면 좋은 물건이 있을 때만 (평소엔 위쪽 [장보기] 탭) */}
             <Link

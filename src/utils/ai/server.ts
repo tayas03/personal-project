@@ -7,7 +7,7 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type AiKind = 'read' | 'guess' | 'summary'
+export type AiKind = 'read' | 'guess' | 'summary' | 'record'
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5'

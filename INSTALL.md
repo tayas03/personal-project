@@ -26,7 +26,7 @@ git clone <저장소 주소>
 cd personal-project
 npm ci                       # package-lock.json 그대로 설치
 cp .env.example .env.local   # 값은 아래 3번을 보고 채운다
-npm test                     # 자동 시험 54개
+npm test                     # 자동 시험 55개
 npm run build                # 운영용 빌드 확인
 npm run dev                  # http://localhost:3000 (PORT 환경변수로 바꿀 수 있음)
 ```
@@ -118,7 +118,7 @@ Resend는 도메인을 등록하지 않으면 테스트 발신 주소(`onboardin
 
 | # | 확인 | 기대 결과 |
 | --- | --- | --- |
-| 1 | `npm test` | `pass 54`, `fail 0` |
+| 1 | `npm test` | `pass 55`, `fail 0` |
 | 2 | 배포 주소 접속 → Google 로그인 → 계정 메뉴 [예시 물건 넣어보기] | 대시보드에 물건 3개가 남은 날·게이지와 함께 보임. [예시 물건 지우기]로 사라짐 |
 | 3 | [물건 등록](휴대폰은 + 버튼)에서 사용 기간 30일, 개수 2개, 오늘 날짜로 등록 | 카드에 "D-60"쯤, 물건 정보 화면의 다 쓰는 날이 오늘 + 60일 |
 | 4 | (알림을 설정했다면) SQL Editor에서 `supabase/sql/ops_check.sql` | 정각이 지난 뒤 ① `succeeded`, ② `200` |

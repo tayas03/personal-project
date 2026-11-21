@@ -44,3 +44,11 @@ export type SpendingStats = {
 
 // 지출 통계 숫자 → 2~3문장 요약
 export const aiSpendingSummary = (stats: SpendingStats) => post<{ summary: string }>('/api/ai/spending-summary', stats)
+
+// 말로 빠르게 기록: 등록된 물건 이름 목록과 한 말 → 맞는 물건·개수·가격·날짜 (저장은 화면에서 확인 후)
+export type QuickRecordResult = {
+  items: { productId: string; name: string; quantity: number; price: number | null; date: string }[]
+  unknown: string[]
+}
+export const aiQuickRecord = (text: string, products: { id: string; name: string }[]) =>
+  post<QuickRecordResult>('/api/ai/quick-record', { text, products })
